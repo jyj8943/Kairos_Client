@@ -15,13 +15,20 @@ using UnityEngine.UI;
 /// - 클릭 소리: Button.onClick에 SoundManager.PlayUiClick을 연결한다 (마우스 클릭 · Enter 모두 onClick을 거쳐 한 번).
 ///   Awake에서 연결해 화면 쪽 클릭 처리(씬 이동 · 팝업 열기)보다 먼저 울린다. SoundManager가 DontDestroy라 씬이 바뀌어도 끊기지 않는다.
 ///   버튼이 interactable이 아니면 내지 않는다.
+///   playClick을 끄면 클릭 소리는 내지 않는다 (화면 코드가 실행이 실제로 됐을 때만 내는 버튼: 새 채보 팝업 만들기 · 취소 등). Button이 아닌 Selectable(입력칸 등)은 이동 소리만 낸다.
 /// - 팝업이 열려 있으면(HasOpenPopup) 맨 위 팝업 밖의 버튼은 이동 · 클릭 소리를 모두 내지 않는다 (팝업 안 버튼은 낸다).
 /// </summary>
 [RequireComponent(typeof(Selectable))]
 public class UIButtonSound : MonoBehaviour, ISelectHandler
 {
+    [Tooltip("Button.onClick에 클릭 소리를 낸다. 끄면 이동 소리만 내고, 클릭 소리는 화면 코드가 낸다")]
+    [SerializeField] private bool playClick = true;
+
     private Selectable selectable;
     private Button button;
+
+    /// <summary>클릭 소리를 내는지 (확인용)</summary>
+    public bool PlayClick => playClick;
 
     private void Awake()
     {
@@ -70,6 +77,7 @@ public class UIButtonSound : MonoBehaviour, ISelectHandler
 
     private void OnClick()
     {
+        if (!playClick) return;
         if (!ShouldPlayClick(selectable != null && selectable.IsInteractable(), IsBlockedByPopup())) return;
         if (SoundManager.HasInstance) GameManager.Sound.PlayUiClick();
     }

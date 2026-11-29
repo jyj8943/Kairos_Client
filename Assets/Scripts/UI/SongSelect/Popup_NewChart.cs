@@ -21,6 +21,10 @@ using UnityEngine.UI;
 ///   무시한 onSubmit 뒤에는 다음 프레임에 입력칸을 다시 활성화해 바로 이어서 타이핑·Enter할 수 있게 둔다. 마우스로 열었으면(Enter 안 눌림) 기다리지 않는다.
 ///   canceled 구독은 열려 있는 동안만 (OnOpened에서 켜고 OnClosed·OnDestroy에서 끊는다). 액션은 다른 곳과 함께 쓰므로 Disable하지 않는다.
 /// - 초기화는 Init에서만 한다. Open/Close는 열고 닫기만.
+/// - UI 효과음 (11/29): 이름 칸 · 레벨 줄 · 취소 · 만들기의 UIButtonSound가 사용자가 옮긴 선택(키 · 마우스)에 이동 소리를 낸다
+///   (열 때 첫 칸 선택 · 오류 때 이름 칸으로 되돌리기는 코드 선택이라 소리 없음, 글자 입력도 소리 없음).
+///   취소 · 만들기 버튼의 UIButtonSound는 클릭 소리를 끄고(playClick = false), 클릭 소리는 여기서 낸다:
+///   만들기가 실제로 시작됐을 때(이름 오류 · 열 때 Enter 무시면 소리 없음), 취소(버튼 · ESC)할 때.
 /// </summary>
 public class Popup_NewChart : UIPopup
 {
@@ -311,7 +315,12 @@ public class Popup_NewChart : UIPopup
 
         isAnswered = true;
         Debug.Log($"[Popup_NewChart] 만들기: songId={data.songId}, 이름=\"{data.chartName}\", Lv.{data.level}", this);
-        if (onCreate == null || !onCreate(data)) isAnswered = false;
+        if (onCreate == null || !onCreate(data))
+        {
+            isAnswered = false;
+            return;
+        }
+        if (SoundManager.HasInstance) GameManager.Sound.PlayUiClick();
     }
 
     /// <summary>취소 (버튼 · ESC): 닫고 곡 선택에 알린다</summary>
@@ -320,6 +329,7 @@ public class Popup_NewChart : UIPopup
         if (!IsOpen || isAnswered) return;
 
         isAnswered = true;
+        if (SoundManager.HasInstance) GameManager.Sound.PlayUiClick();
         Close();
         Debug.Log("[Popup_NewChart] 취소", this);
         onCanceled?.Invoke();

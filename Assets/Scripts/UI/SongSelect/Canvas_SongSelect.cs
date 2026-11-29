@@ -30,6 +30,12 @@ using UnityEngine.UI;
 /// - 조작 (기획서 2-6): Tab 탭 전환, 1 / 2 배속(꾹 누르면 KeyRepeat로 계속), Enter 시작(+ 줄이면 새 채보 팝업), E 편집(나만의 채보 탭 채보 줄), ESC 타이틀(UIManager → SongSelectScene.OnBack).
 ///   팝업이 열려 있으면 키보드 단축키는 동작하지 않는다 (GameManager.UI.HasOpenPopup). 마우스로 곡·난이도·채보 클릭, 시작 버튼, 휠 스크롤.
 /// - 키보드 선택(EventSystem)은 항상 지금 탭의 고른 항목(곡 / 채보)에 둔다. 마우스로 다른 것을 누르면 다음 프레임에 되돌린다.
+/// - UI 효과음 (11/29): 이 화면은 버튼에 UIButtonSound를 붙이지 않고, 상태가 실제로 바뀐 처리 함수 한 곳에서 낸다 (한 동작 한 소리).
+///   이동(PlayMoveSound): 탭 전환(키 · 탭 클릭) · 난이도 전환(←→ · 난이도 탭 클릭) · 곡 고르기(↑↓ · 클릭, OnSongChosen) · 정지점 고르기(↑↓ · ←→ 곡 묶음 · 클릭, ChooseStop) · 배속 값 변경.
+///   클릭(PlayClickSound): 시작 · 새 채보 팝업 열기 · E 편집 · ESC 타이틀이 실제로 시작됐을 때만 (막혀서 아무 일도 없으면 소리 없음).
+///   코드가 바꾼 선택(들어올 때 마지막 선택 · 탭 전환 뒤 목록 재구성 · 팝업 닫힘 뒤 되돌리기)은 고른 칸이 그대로라 처리 함수가 일찍 끝나 소리가 나지 않고,
+///   탭 전환 안(ShowTab)은 isMoveSoundSuppressed로 한 번 더 막는다. 입력을 받기 전(OnEnter 전) · 로딩 중 · 팝업이 열린 동안은 이동 소리를 내지 않는다.
+///   + 줄 클릭은 팝업을 열며 + 줄로 옮기므로(OpenNewChartPopup) 그 옮김의 이동 소리는 빼고 클릭 소리 하나만 낸다.
 /// </summary>
 public class Canvas_SongSelect : UIBase
 {
@@ -563,6 +569,26 @@ public class Canvas_SongSelect : UIBase
         RemoveButtonListeners();
     }
 
+    // ───── UI 효과음 ─────
+
+    /// <summary>탭 전환처럼 한 동작 안에서 선택이 다시 그려지는 동안 true (그 안의 이동 소리를 막는다)</summary>
+    private bool isMoveSoundSuppressed;
+
+    /// <summary>
+    /// 사용자 동작으로 고른 것이 바뀌었을 때 이동 소리를 낸다. 입력을 받기 전 · 탭 전환 안 · 떠나는 중 · 팝업이 열린 동안 · 로딩 중이면 내지 않는다.
+    /// </summary>
+    private void PlayMoveSound()
+    {
+        if (!isInputEnabled || isMoveSoundSuppressed || IsShortcutBlocked || !SoundManager.HasInstance) return;
+        GameManager.Sound.PlayUiMove();
+    }
+
+    /// <summary>실행(시작 · 팝업 열기 · 편집 · 타이틀)이 실제로 시작된 뒤에 클릭 소리를 낸다. 씬 이동이 시작돼 로딩 중이어도 낸다 (SoundManager는 DontDestroy)</summary>
+    private static void PlayClickSound()
+    {
+        if (SoundManager.HasInstance) GameManager.Sound.PlayUiClick();
+    }
+
     private void AddButtonListeners()
     {
         RemoveButtonListeners();
@@ -610,7 +636,16 @@ public class Canvas_SongSelect : UIBase
     {
         if (isLeaving || tab == currentTab) return;
 
-        ShowTab(tab, false);
+        PlayMoveSound();
+        isMoveSoundSuppressed = true;
+        try
+        {
+            ShowTab(tab, false);
+        }
+        finally
+        {
+            isMoveSoundSuppressed = false;
+        }
         LogState("탭 전환");
     }
 
@@ -834,6 +869,7 @@ public class Canvas_SongSelect : UIBase
         ChooseSongItem(item, null);
         if (currentTab != ChartType.Official) return;
 
+        PlayMoveSound();
         selectionKeeper.SetDefaultSelectable(item.Button);
         ShowCurrentSong(false);
         RefreshChosenChart();
@@ -891,6 +927,7 @@ public class Canvas_SongSelect : UIBase
     {
         if (isLeaving || target.Chart == null) return;
 
+        if (target != chosenDifficulty) PlayMoveSound();
         SetChosenDifficulty(target);
         LogState("난이도 선택");
     }
@@ -907,6 +944,7 @@ public class Canvas_SongSelect : UIBase
         {
             if (difficultyButtons[i].Chart == null) continue;
 
+            PlayMoveSound();
             SetChosenDifficulty(difficultyButtons[i]);
             LogState("난이도 이동");
             return;
@@ -1040,6 +1078,7 @@ public class Canvas_SongSelect : UIBase
     /// <summary>정지점을 고르고 왼쪽·배경·숫자·스크롤·키보드 선택을 맞춘다</summary>
     private void ChooseStop(int stop, string reason)
     {
+        PlayMoveSound();
         int previousGroup = myChartNavigator.Get(chosenStop).Group;
         SetChosenStop(stop, true);
 
@@ -1129,10 +1168,23 @@ public class Canvas_SongSelect : UIBase
 
         MyChartStop stop = myChartNavigator.Get(chosenStop);
         if (stop.Group < 0) return;
-        if (!stop.IsAddRow) ChooseStop(myChartNavigator.AddRowOfGroup(stop.Group), "+ 줄 클릭");
+        if (!stop.IsAddRow)
+        {
+            // 팝업 열기 한 동작이므로 + 줄로 옮기는 이동 소리는 빼고 아래 클릭 소리 하나만 낸다
+            isMoveSoundSuppressed = true;
+            try
+            {
+                ChooseStop(myChartNavigator.AddRowOfGroup(stop.Group), "+ 줄 클릭");
+            }
+            finally
+            {
+                isMoveSoundSuppressed = false;
+            }
+        }
 
         newChartPopup.Init(groupSongs[stop.Group], groupRows[stop.Group].Count, OnNewChartCreate, OnNewChartCanceled);
         newChartPopup.Open();
+        PlayClickSound();
         LogState("새 채보 팝업");
     }
 
@@ -1168,6 +1220,7 @@ public class Canvas_SongSelect : UIBase
         EditorEntryData data = new EditorEntryData { songId = chart.songId, chartId = chart.chartId, chartName = chart.chartName, level = chart.level };
         LogState("편집");
         if (!InGameLauncher.StartEditor(data)) return false;
+        PlayClickSound();
         SetLeaving();
         return true;
     }
@@ -1274,6 +1327,7 @@ public class Canvas_SongSelect : UIBase
 
         speedSteps = next;
         SetSpeedText(ScrollMultiplier);
+        PlayMoveSound();
     }
 
     private void SetSpeedText(float multiplier)
@@ -1300,7 +1354,10 @@ public class Canvas_SongSelect : UIBase
         if (isLeaving) return;
 
         if (GameManager.Scene.LoadWithLoading(GameConstants.Scenes.Title))
+        {
+            PlayClickSound();
             SetLeaving();
+        }
     }
 
     // ───── 시작 ─────
@@ -1363,7 +1420,11 @@ public class Canvas_SongSelect : UIBase
 
         InGameEntryData data = InGameLauncher.CreateNormalEntry(song.SongId, chart.chartId, currentTab, ScrollMultiplier);
         LogState("시작");
-        if (InGameLauncher.Start(data)) SetLeaving();
+        if (InGameLauncher.Start(data))
+        {
+            PlayClickSound();
+            SetLeaving();
+        }
     }
 
     /// <summary>
