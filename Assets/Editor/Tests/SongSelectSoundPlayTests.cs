@@ -152,7 +152,7 @@ public class SongSelectSoundPlayTests
         GameManager.UI.TopPopup.OnCancelRequested();
         yield return WaitRealtime(GameConstants.UI.TransitionSeconds + 0.1f);
         Assert.IsFalse(GameManager.UI.HasOpenPopup);
-        AssertSounds(0, 0, "팝업 닫힘 선택 복원 (확인 팝업 버튼에는 아직 소리 없음)");
+        AssertSounds(0, 1, "확인 팝업 ESC 클릭 1 · 닫힘 선택 복원 이동 0");
 
         // ESC → 타이틀: 클릭 1 (로딩 중에도 재생)
         Mark();

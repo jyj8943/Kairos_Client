@@ -15,6 +15,8 @@ using UnityEngine.UI;
 /// - 바깥 클릭은 무시한다 (closeOnOutsideClick 꺼 둠).
 /// - 버튼을 누르면 먼저 팝업을 닫고 콜백을 한 번만 부른다 (연타로 두 번 불리지 않는다).
 /// - 이미 열려 있을 때 새 요청이 오면 무시하고 경고 로그를 남긴다.
+/// - UI 효과음 (11/29): 두 버튼의 UIButtonSound가 버튼 사이 이동(키 · 마우스)에 이동 소리, 클릭 · Enter에 클릭 소리를 낸다. ESC 취소의 클릭 소리는 OnCancelRequested가 낸다.
+///   열 때 첫 선택(Btn_Cancel) · 닫힘 뒤 선택 복원은 코드 선택이라 소리 없음. 위험 표시여도 같은 소리. SoundManager가 DontDestroy라 확인 뒤 씬이 바뀌어도 끊기지 않는다.
 /// </summary>
 public class Popup_Confirm : UIPopup
 {
@@ -171,9 +173,10 @@ public class Popup_Confirm : UIPopup
         if (confirmSelect != null) confirmSelect.SetDanger(danger);
     }
 
-    /// <summary>ESC = 취소</summary>
+    /// <summary>ESC = 취소. 클릭 소리는 여기서 낸다 (확인 · 취소 버튼의 클릭 소리는 버튼의 UIButtonSound가 낸다)</summary>
     public override void OnCancelRequested()
     {
+        if (!isAnswered && IsOpen && SoundManager.HasInstance) GameManager.Sound.PlayUiClick();
         Answer(false);
     }
 

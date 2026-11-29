@@ -27,6 +27,9 @@ public abstract class UIPopup : UIBase, IPointerClickHandler
 
     private GameObject previousSelected;
 
+    /// <summary>마지막으로 연 프레임 (Time.frameCount). 같은 프레임에 연 팝업은 그 팝업을 연 버튼의 클릭 소리를 막지 않는다 (UIButtonSound)</summary>
+    public int OpenedFrame { get; private set; } = -1;
+
     public override UILayer Layer => UILayer.Popup;
 
     /// <summary>뒤 화면 블러 + 덮개 (확인용)</summary>
@@ -51,6 +54,7 @@ public abstract class UIPopup : UIBase, IPointerClickHandler
         EventSystem eventSystem = EventSystem.current;
         previousSelected = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
 
+        OpenedFrame = Time.frameCount;
         transform.SetAsLastSibling();
         base.Open();
         GameManager.UI.PushPopup(this);

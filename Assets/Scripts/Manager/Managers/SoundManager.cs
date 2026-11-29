@@ -41,6 +41,7 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     private AudioClip uiClickClip;
     private float lastUiMoveTime = float.NegativeInfinity;
     private float lastUiClickTime = float.NegativeInfinity;
+    private float lastUiSliderTime = float.NegativeInfinity;
 
     /// <summary>UI 이동 소리를 실제로 낸 횟수 (확인용, 간격 때문에 무시한 것은 세지 않는다)</summary>
     public int UiMovePlayCount { get; private set; }
@@ -422,6 +423,7 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
         if (uiClickClip == null) Debug.LogWarning($"[SoundManager] UI 클릭 소리를 찾지 못했습니다: {GameConstants.Sound.UiClickSfxPath}", this);
         lastUiMoveTime = float.NegativeInfinity;
         lastUiClickTime = float.NegativeInfinity;
+        lastUiSliderTime = float.NegativeInfinity;
     }
 
     /// <summary>
@@ -438,6 +440,18 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     public void PlayUiMove()
     {
         if (TryPlayUiSfx(uiMoveClip, ref lastUiMoveTime)) UiMovePlayCount++;
+    }
+
+    /// <summary>
+    /// 슬라이더 값이 바뀔 때 이동 소리 (설정 창 음량). 슬라이더 전용 간격(UiSliderSfxMinInterval)과 이동 소리 간격(UiSfxMinInterval)을 모두 지킨다
+    /// (마우스로 다른 줄의 슬라이더를 눌러 선택과 값이 한 번에 바뀌어도 소리는 하나). 세는 곳은 UiMovePlayCount.
+    /// </summary>
+    public void PlayUiSliderMove()
+    {
+        if (!CanPlayUiSfx(lastUiSliderTime, Time.unscaledTime, GameConstants.Sound.UiSliderSfxMinInterval)) return;
+        if (!TryPlayUiSfx(uiMoveClip, ref lastUiMoveTime)) return;
+        lastUiSliderTime = Time.unscaledTime;
+        UiMovePlayCount++;
     }
 
     /// <summary>버튼 클릭 · Enter 결정 소리 (UIButtonSound가 Button.onClick에서 부른다)</summary>

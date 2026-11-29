@@ -1126,6 +1126,9 @@ public static class GameConstants
 
         /// <summary>같은 UI 효과음을 다시 낼 수 있는 최소 간격 (초, unscaled). 이 안에 다시 오면 무시한다</summary>
         public const float UiSfxMinInterval = 0.03f;
+
+        /// <summary>슬라이더 값이 바뀔 때 이동 소리의 최소 간격 (초, unscaled). 마우스로 끄는 동안 너무 잦지 않게 (설정 창 음량)</summary>
+        public const float UiSliderSfxMinInterval = 0.08f;
     }
 
     public static class SongSelect

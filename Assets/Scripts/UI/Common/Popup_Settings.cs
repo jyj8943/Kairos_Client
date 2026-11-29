@@ -29,6 +29,14 @@ using UnityEngine.UI;
 ///   ESC: UIManager → OnCancelRequested() → 닫기 (닫을 때 자동 저장).
 /// - 열 때와 탭을 바꿀 때 선택은 지금 탭 버튼에 둔다. 바깥(어두운 배경) 클릭으로는 닫히지 않는다.
 /// - 일시정지 메뉴 위에서 열면 닫을 때 일시정지 메뉴의 선택으로 돌아간다 (UIPopup이 이전 선택을 되돌린다).
+/// - UI 효과음 (11/29): 사용자 동작에만, 한 동작에 한 번.
+///   · 항목 · 탭 버튼 · 닫기 사이 선택 이동(↑↓←→ · 마우스): 각 Selectable의 UIButtonSound (드롭다운 목록 항목 Toggle_Item 포함, 키 이동만).
+///   · 닫기 버튼 · 오프셋 측정 버튼 클릭: UIButtonSound의 클릭 소리. ESC로 닫기: OnCancelRequested가 클릭 소리.
+///   · 드롭다운 열기: 드롭다운의 UIButtonSound가 클릭 소리. 항목을 골라 값이 바뀌면 OnResolutionChanged · OnWindowModeChanged가 클릭 소리 (같은 값이면 onValueChanged가 오지 않아 소리 없음).
+///   · 탭 전환(클릭 · Tab 키, 탭이 실제로 바뀔 때만): ChangeTab이 이동 소리. 탭 버튼의 UIButtonSound는 클릭 소리를 끈다.
+///   · 음량(슬라이더 ←→ · 끌기 · ◀▶): 값 처리 함수가 SoundManager에 음량을 넣은 뒤 PlayUiSliderMove (슬라이더 전용 간격 0.08초) → 바뀐 음량으로 들린다.
+///   · 판정 오프셋(◀▶ · 줄에서 ←→): 값이 실제로 바뀔 때만 이동 소리.
+///   · 열 때 저장값 표시(SetValueWithoutNotify) · 첫 선택 · 탭 전환 뒤 탭 버튼 선택 · 닫힘 뒤 선택 복원 · 창 모드에 따른 해상도 목록 다시 채우기는 소리 없음.
 /// </summary>
 public class Popup_Settings : UIPopup
 {
@@ -245,9 +253,10 @@ public class Popup_Settings : UIPopup
         Debug.Log($"[Popup_Settings] 열림: 탭 {state.tab}", this);
     }
 
-    /// <summary>ESC = 닫기 (닫을 때 자동 저장)</summary>
+    /// <summary>ESC = 닫기 (닫을 때 자동 저장). 클릭 소리는 여기서 낸다 (닫기 버튼은 버튼의 UIButtonSound가 낸다)</summary>
     public override void OnCancelRequested()
     {
+        PlayClickSound();
         Close();
     }
 
@@ -289,14 +298,39 @@ public class Popup_Settings : UIPopup
 
     // ───── 탭 ─────
 
-    private void OnClickSoundTab() => ShowTab(SettingsTab.Sound, true);
-    private void OnClickGameTab() => ShowTab(SettingsTab.Game, true);
-    private void OnClickScreenTab() => ShowTab(SettingsTab.Screen, true);
+    private void OnClickSoundTab() => ChangeTab(SettingsTab.Sound);
+    private void OnClickGameTab() => ChangeTab(SettingsTab.Game);
+    private void OnClickScreenTab() => ChangeTab(SettingsTab.Screen);
 
     /// <summary>다음 탭으로 (Tab 키). 사운드 → 게임 → 화면 → 사운드</summary>
     public void ShowNextTab()
     {
-        ShowTab((SettingsTab)(((int)state.tab + 1) % 3), true);
+        ChangeTab((SettingsTab)(((int)state.tab + 1) % 3));
+    }
+
+    /// <summary>사용자가 탭을 고른다 (클릭 · Tab 키). 탭이 실제로 바뀌면 이동 소리를 한 번 낸다 (지금 탭을 다시 누르면 소리 없음)</summary>
+    private void ChangeTab(SettingsTab tab)
+    {
+        if (tab != state.tab) PlayMoveSound();
+        ShowTab(tab, true);
+    }
+
+    /// <summary>값 · 탭이 바뀌었을 때 이동 소리 (열려 있을 때만)</summary>
+    private void PlayMoveSound()
+    {
+        if (IsOpen && SoundManager.HasInstance) GameManager.Sound.PlayUiMove();
+    }
+
+    /// <summary>슬라이더 값이 바뀌었을 때 이동 소리 (슬라이더 전용 간격, 열려 있을 때만). 음량을 넣은 뒤 불러 바뀐 음량으로 들린다</summary>
+    private void PlaySliderSound()
+    {
+        if (IsOpen && SoundManager.HasInstance) GameManager.Sound.PlayUiSliderMove();
+    }
+
+    /// <summary>드롭다운 값을 골랐을 때 클릭 소리 (열려 있을 때만)</summary>
+    private void PlayClickSound()
+    {
+        if (IsOpen && SoundManager.HasInstance) GameManager.Sound.PlayUiClick();
     }
 
     /// <summary>
@@ -475,6 +509,7 @@ public class Popup_Settings : UIPopup
         state.masterVolume = Mathf.RoundToInt(value);
         if (SoundManager.HasInstance) GameManager.Sound.MasterVolume = ToVolume01(state.masterVolume);
         RefreshVolumes();
+        PlaySliderSound();
     }
 
     /// <summary>음악 음량 슬라이더 → SoundManager.MusicVolume (노래·BGM)</summary>
@@ -483,6 +518,7 @@ public class Popup_Settings : UIPopup
         state.musicVolume = Mathf.RoundToInt(value);
         if (SoundManager.HasInstance) GameManager.Sound.MusicVolume = ToVolume01(state.musicVolume);
         RefreshVolumes();
+        PlaySliderSound();
     }
 
     /// <summary>효과음 음량 슬라이더 → SoundManager.SfxVolume (키음·효과음)</summary>
@@ -491,6 +527,7 @@ public class Popup_Settings : UIPopup
         state.sfxVolume = Mathf.RoundToInt(value);
         if (SoundManager.HasInstance) GameManager.Sound.SfxVolume = ToVolume01(state.sfxVolume);
         RefreshVolumes();
+        PlaySliderSound();
     }
 
     /// <summary>슬라이더 값(0~100) → SoundManager 음량(0~1)</summary>
@@ -517,8 +554,10 @@ public class Popup_Settings : UIPopup
     {
         if (!SettingsManager.HasInstance) return;
 
+        int before = GameManager.Settings.OffsetMs;
         GameManager.Settings.OffsetMs += direction * GameConstants.Settings.OffsetStepMs;
         RefreshOffset();
+        if (GameManager.Settings.OffsetMs != before) PlayMoveSound();
     }
 
     /// <summary>지금 판정 오프셋 (SettingsManager가 없으면 0)</summary>
@@ -535,6 +574,7 @@ public class Popup_Settings : UIPopup
     {
         if (index < 0 || index >= resolutionOptions.Count) return;
         state.resolution = resolutionOptions[index];
+        PlayClickSound();
         ApplyScreen();
     }
 
@@ -546,6 +586,7 @@ public class Popup_Settings : UIPopup
     {
         if (index < 0 || index >= windowModeOptions.Count) return;
         state.windowMode = windowModeOptions[index];
+        PlayClickSound();
         RebuildResolutionOptions(state.windowMode);
         state.resolution = PickResolution(resolutionOptions, state.resolution);
         resolutionDropdown.SetValueWithoutNotify(resolutionOptions.IndexOf(state.resolution));
