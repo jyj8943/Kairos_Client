@@ -1115,6 +1115,19 @@ public static class GameConstants
         public const float Volume = 1f;
     }
 
+    /// <summary>UI 효과음 (11/29, 타이틀부터). SoundManager가 Init에서 Resources로 미리 불러온다</summary>
+    public static class Sound
+    {
+        /// <summary>버튼 사이 이동 소리 (Resources 기준 경로, 확장자 없음)</summary>
+        public const string UiMoveSfxPath = "Sound/SFX/UI_Move";
+
+        /// <summary>버튼 클릭 · Enter 결정 소리 (Resources 기준 경로, 확장자 없음)</summary>
+        public const string UiClickSfxPath = "Sound/SFX/UI_Click";
+
+        /// <summary>같은 UI 효과음을 다시 낼 수 있는 최소 간격 (초, unscaled). 이 안에 다시 오면 무시한다</summary>
+        public const float UiSfxMinInterval = 0.03f;
+    }
+
     public static class SongSelect
     {
         /// <summary>

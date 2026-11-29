@@ -725,6 +725,7 @@ GameObject:
   - component: {fileID: 463282418}
   - component: {fileID: 463282420}
   - component: {fileID: 463282419}
+  - component: {fileID: 463282421}
   m_Layer: 5
   m_Name: Btn_Quit
   m_TagString: Untagged
@@ -923,6 +924,18 @@ MonoBehaviour:
   m_ChildScaleWidth: 0
   m_ChildScaleHeight: 0
   m_ReverseArrangement: 0
+--- !u!114 &463282421
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 463282410}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e04bba6a2c731b4b9754c830232727f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UIButtonSound
 --- !u!1 &515170264
 GameObject:
   m_ObjectHideFlags: 0
@@ -2079,6 +2092,7 @@ GameObject:
   - component: {fileID: 876689263}
   - component: {fileID: 876689264}
   - component: {fileID: 876689265}
+  - component: {fileID: 876689266}
   m_Layer: 5
   m_Name: Btn_Settings
   m_TagString: Untagged
@@ -2277,6 +2291,18 @@ MonoBehaviour:
   accentBar: {fileID: 1047154205}
   mainLabel: {fileID: 1177148279}
   subLabel: {fileID: 556077071}
+--- !u!114 &876689266
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 876689255}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e04bba6a2c731b4b9754c830232727f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UIButtonSound
 --- !u!1 &883793174
 GameObject:
   m_ObjectHideFlags: 0
@@ -3241,6 +3267,7 @@ GameObject:
   - component: {fileID: 1812960236}
   - component: {fileID: 1812960237}
   - component: {fileID: 1812960238}
+  - component: {fileID: 1812960239}
   m_Layer: 5
   m_Name: Btn_Editor
   m_TagString: Untagged
@@ -3439,6 +3466,18 @@ MonoBehaviour:
   accentBar: {fileID: 639244043}
   mainLabel: {fileID: 1445585129}
   subLabel: {fileID: 780531647}
+--- !u!114 &1812960239
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1812960228}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e04bba6a2c731b4b9754c830232727f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UIButtonSound
 --- !u!1 &2092966839
 GameObject:
   m_ObjectHideFlags: 0
@@ -3456,6 +3495,7 @@ GameObject:
   - component: {fileID: 2092966847}
   - component: {fileID: 2092966848}
   - component: {fileID: 2092966849}
+  - component: {fileID: 2092966850}
   m_Layer: 5
   m_Name: Btn_Play
   m_TagString: Untagged
@@ -3654,6 +3694,18 @@ MonoBehaviour:
   accentBar: {fileID: 1128290264}
   mainLabel: {fileID: 722054160}
   subLabel: {fileID: 792118970}
+--- !u!114 &2092966850
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2092966839}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e04bba6a2c731b4b9754c830232727f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UIButtonSound
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

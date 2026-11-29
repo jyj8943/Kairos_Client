@@ -9,6 +9,8 @@ using UnityEngine;
 ///   노래에는 페이드 계수(MusicFadeMultiplier, 기본 1)를 한 번 더 곱한다. 암전 로딩(Canvas_FadeLoading)이 열기 동안만 1 → 0으로 줄이고,
 ///   설정 음량(저장값)은 건드리지 않는다. 노래를 멈추거나(StopMusic) 새로 재생하면(PlayMusicScheduled) 계수는 1로 돌아간다.
 ///   앞으로 추가하는 BGM·효과음도 따로 AudioSource를 두지 말고 이 매니저를 거쳐 재생해야 음량이 적용된다.
+/// - UI 효과음(11/29): 이동(PlayUiMove)·클릭(PlayUiClick). Init에서 Resources로 미리 불러오고(GameConstants.Sound 경로) PlaySfx를 거친다.
+///   같은 UI 효과음이 GameConstants.Sound.UiSfxMinInterval(unscaled) 안에 다시 오면 무시한다. 매니저가 DontDestroy라 씬이 바뀌어도 끊기지 않는다.
 /// - 곡 미리 듣기(곡 선택, 11/25)는 노래와 따로 미리 듣기 전용 AudioSource(previewSource)를 쓴다 (PlayPreview · StopPreview, 시간표 SongPreviewSequencer).
 ///   곡 시간(SongTime)·DSP 예약과 상관없고 시간은 unscaledDeltaTime으로 잰다. 음량 = 메인 × 음악 × 페이드 × GameConstants.SongPreview.Volume.
 /// - 재생 배율(PlaybackRate, 기본 1.0): 에디터 테스트를 빠르게 돌릴 때만 바꾼다 (SetPlaybackRateForTests, Unity 에디터 전용).
@@ -34,6 +36,21 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     [Range(0f, 1f)] [SerializeField] private float sfxVolume = 1f;
 
     private readonly MusicClock clock = new MusicClock();
+
+    private AudioClip uiMoveClip;
+    private AudioClip uiClickClip;
+    private float lastUiMoveTime = float.NegativeInfinity;
+    private float lastUiClickTime = float.NegativeInfinity;
+
+    /// <summary>UI 이동 소리를 실제로 낸 횟수 (확인용, 간격 때문에 무시한 것은 세지 않는다)</summary>
+    public int UiMovePlayCount { get; private set; }
+
+    /// <summary>UI 클릭 소리를 실제로 낸 횟수 (확인용, 간격 때문에 무시한 것은 세지 않는다)</summary>
+    public int UiClickPlayCount { get; private set; }
+
+    /// <summary>미리 불러온 UI 이동 · 클릭 소리 (확인용)</summary>
+    public AudioClip UiMoveClip => uiMoveClip;
+    public AudioClip UiClickClip => uiClickClip;
     private readonly SongPreviewSequencer preview = new SongPreviewSequencer();
 
     private float musicFadeMultiplier = 1f;
@@ -190,6 +207,8 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
             Debug.LogWarning("[SoundManager] sfxSources가 없어 효과음을 재생할 수 없습니다.", this);
         if (scheduledSfxSources == null || scheduledSfxSources.Length == 0)
             Debug.LogWarning("[SoundManager] scheduledSfxSources가 없어 효과음을 예약할 수 없습니다.", this);
+
+        LoadUiSfx();
 
         nextSfxIndex = 0;
         nextScheduledSfxIndex = 0;
@@ -391,6 +410,72 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
         source.PlayOneShot(clip);
         SfxPlayCount++;
     }
+
+    // ───── UI 효과음 ─────
+
+    /// <summary>UI 효과음 두 개를 Resources에서 미리 불러온다 (GameConstants.Sound 경로)</summary>
+    private void LoadUiSfx()
+    {
+        uiMoveClip = Resources.Load<AudioClip>(GameConstants.Sound.UiMoveSfxPath);
+        uiClickClip = Resources.Load<AudioClip>(GameConstants.Sound.UiClickSfxPath);
+        if (uiMoveClip == null) Debug.LogWarning($"[SoundManager] UI 이동 소리를 찾지 못했습니다: {GameConstants.Sound.UiMoveSfxPath}", this);
+        if (uiClickClip == null) Debug.LogWarning($"[SoundManager] UI 클릭 소리를 찾지 못했습니다: {GameConstants.Sound.UiClickSfxPath}", this);
+        lastUiMoveTime = float.NegativeInfinity;
+        lastUiClickTime = float.NegativeInfinity;
+    }
+
+    /// <summary>
+    /// 같은 UI 효과음을 지금 다시 내도 되는지 (순수 함수). 마지막으로 낸 시각에서 minInterval 이상 지났으면 true.
+    /// </summary>
+    /// <param name="lastTime">마지막으로 낸 시각 (아직 안 냈으면 음의 무한대)</param>
+    /// <param name="now">지금 시각 (unscaled)</param>
+    public static bool CanPlayUiSfx(float lastTime, float now, float minInterval)
+    {
+        return now - lastTime >= minInterval;
+    }
+
+    /// <summary>버튼 사이 이동 소리 (UIButtonSound가 사용자가 옮긴 선택에만 부른다)</summary>
+    public void PlayUiMove()
+    {
+        if (TryPlayUiSfx(uiMoveClip, ref lastUiMoveTime)) UiMovePlayCount++;
+    }
+
+    /// <summary>버튼 클릭 · Enter 결정 소리 (UIButtonSound가 Button.onClick에서 부른다)</summary>
+    public void PlayUiClick()
+    {
+        if (TryPlayUiSfx(uiClickClip, ref lastUiClickTime)) UiClickPlayCount++;
+    }
+
+    /// <summary>최소 간격을 지켰으면 PlaySfx로 낸다 (효과음 음량 적용)</summary>
+    private bool TryPlayUiSfx(AudioClip clip, ref float lastTime)
+    {
+        if (clip == null || sfxSources == null || sfxSources.Length == 0) return false;
+
+        float now = Time.unscaledTime;
+        if (!CanPlayUiSfx(lastTime, now, GameConstants.Sound.UiSfxMinInterval)) return false;
+
+        lastTime = now;
+        PlaySfx(clip);
+        return true;
+    }
+
+    /// <summary>효과음 AudioSource 중 가장 큰 spatialBlend (확인용, 0이면 모두 2D)</summary>
+    public float MaxSfxSpatialBlend
+    {
+        get
+        {
+            float max = 0f;
+            if (sfxSources == null) return 0f;
+            foreach (AudioSource source in sfxSources)
+            {
+                if (source != null) max = Mathf.Max(max, source.spatialBlend);
+            }
+            return max;
+        }
+    }
+
+    /// <summary>효과음 AudioSource의 실제 음량 (확인용) = 메인 × 효과음</summary>
+    public float SfxSourceVolume => sfxSources != null && sfxSources.Length > 0 && sfxSources[0] != null ? sfxSources[0].volume : 0f;
 
     /// <summary>
     /// 곡 시간을 DSP 시각으로 바꾼다. 효과음을 박에 맞춰 예약할 때 쓴다 (노래가 예약·재생 중일 때만 의미가 있다).

@@ -25,7 +25,8 @@ public class UISelectOnHover : MonoBehaviour, IPointerEnterHandler
         EventSystem eventSystem = EventSystem.current;
         if (eventSystem == null || !selectable.IsInteractable()) return;
 
+        // 포인터 이벤트를 함께 넘겨, 받는 쪽(UIButtonSound)이 사용자가 옮긴 선택인지 알 수 있게 한다
         if (eventSystem.currentSelectedGameObject != gameObject)
-            eventSystem.SetSelectedGameObject(gameObject);
+            eventSystem.SetSelectedGameObject(gameObject, eventData);
     }
 }
