@@ -18,6 +18,8 @@ using UnityEngine.UI;
 /// - 아래쪽 키 안내 줄(KeyGuideBar): ↑↓ 이동 · Enter 선택 · F5 다시 하기 · ESC 계속. F5(즉시 다시 하기)는 InGameScene이 받는다.
 /// - 설정 버튼은 공용 설정 창(GameManager.UI.OpenSettings)을 이 메뉴 위에 연다. 설정을 닫으면 이 메뉴로 돌아온다 (인게임은 멈춘 그대로).
 /// - 계속 뒤 카운트다운(덮개 28% + 숫자)은 Canvas_InGame이 맡는다 (이 팝업은 닫힌다).
+/// - UI 효과음 (11/29): 메뉴 버튼 4개에 UIButtonSound (↑↓ · 마우스 올림 = 이동, 누르기 · Enter = 클릭). ESC(계속)도 클릭 소리.
+///   열 때 첫 선택 · 설정 창 · 확인 팝업이 닫히며 돌아오는 선택은 코드 선택이라 소리 없음. 일시정지 소리(Pause)는 InGameScene이 연 순간에 낸다.
 /// </summary>
 public class Popup_Pause : UIPopup
 {
@@ -215,9 +217,10 @@ public class Popup_Pause : UIPopup
     /// <summary>진행 시간 (확인용)</summary>
     public TMP_Text TimeText => timeText;
 
-    /// <summary>ESC = 계속</summary>
+    /// <summary>ESC = 계속 (계속 버튼과 같은 클릭 소리)</summary>
     public override void OnCancelRequested()
     {
+        if (IsOpen && SoundManager.HasInstance) GameManager.Sound.PlayUiClick();
         OnClickResume();
     }
 

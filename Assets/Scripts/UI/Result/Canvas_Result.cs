@@ -31,6 +31,8 @@ using UnityEngine.UI;
 ///   AP면 Img_Rank가 Clear_AP 이미지를 쓰므로 번쩍임도 같은 이미지다.
 ///   랭크 도장이 끝나고 0.2초 뒤 카이로스 Talk가 나타나며(0.08초) 위로 10px 튀고(0.3초) 대화창이 뜬다(0.25초).
 /// - 건너뛰기: 버튼 클릭 · F5 · Enter는 먼저 consumeSkip(ResultScene.TryConsumeSkip)을 거친다. 연출 중이면 끝 상태로 두고 이동하지 않는다.
+/// - 효과음 (11/29): 랭크가 찍히는 RankStamp 신호(건너뛰어 랭크가 바로 나타날 때도)에 ResultScene이 랭크 도장 소리를 낸다.
+///   다시 하기 · 돌아가기로 이동할 때 클릭 소리 한 번 (버튼 · F5 · Enter · ESC 같은 경로). 한 입력에 소리 하나.
 /// </summary>
 public class Canvas_Result : UIBase
 {
@@ -177,7 +179,7 @@ public class Canvas_Result : UIBase
     /// <summary>단계별 실제 시작 시각 (OnEnter부터 unscaled 초, 확인용. 건너뛰면 남은 단계는 없다)</summary>
     public IReadOnlyDictionary<string, float> IntroStageTimes => introStageTimes;
 
-    /// <summary>등장 연출 소리 자리 (숫자 올라감 · 랭크 찍힘). 효과음은 나중에 정한다 (확인용 이벤트)</summary>
+    /// <summary>등장 연출 소리 신호 (숫자 올라감 · 랭크 찍힘, 건너뛰기로 랭크가 바로 나타날 때도 RankStamp). ResultScene이 받아 소리를 낸다</summary>
     public event Action<ResultIntroCue> IntroCue;
 
     /// <summary>키 안내 줄 (확인용)</summary>
@@ -336,12 +338,23 @@ public class Canvas_Result : UIBase
         StepIntro(0f);
     }
 
-    /// <summary>건너뛰기: 모든 값을 끝 상태(최종값 · 크기 1 · 번쩍임 없음)로 바로 두고 연출을 끝낸다</summary>
+    /// <summary>랭크가 이미 찍혔으면 true (RankStamp 신호를 보냄. 연출 없이 끝 상태로 시작했으면 신호 없이 false)</summary>
+    public bool IsRankStamped => rankCueDone;
+
+    /// <summary>
+    /// 건너뛰기: 모든 값을 끝 상태(최종값 · 크기 1 · 번쩍임 없음)로 바로 두고 연출을 끝낸다.
+    /// 랭크가 찍히기 전이면 랭크가 지금 나타나므로 RankStamp 신호를 이때 보낸다 (랭크 도장 소리 한 번). ScoreCount 신호는 보내지 않는다.
+    /// </summary>
     public void SkipIntro()
     {
         if (!isIntroPlaying && !isIntroPending) return;
         isIntroPending = false;
         isIntroPlaying = false;
+        if (!rankCueDone)
+        {
+            rankCueDone = true;
+            PlayIntroSound(ResultIntroCue.RankStamp);
+        }
         Debug.Log($"[Canvas_Result] 등장 연출 건너뜀: {introTime:0.000}초에 끝 상태로 (지나온 단계 {introStageLog.Count}개)", this);
         introTime = GameConstants.ResultIntro.EndSeconds;
         ApplyIntro(ResultIntroTimeline.Finished);
@@ -374,7 +387,7 @@ public class Canvas_Result : UIBase
     }
 
     /// <summary>
-    /// 효과음 자리 (숫자 올라감 시작 · 랭크 찍힘). 효과음은 나중에 정한다 — 지금은 알림만 보낸다.
+    /// 효과음 신호 (숫자 올라감 시작 · 랭크 찍힘). 소리는 받는 쪽(ResultScene)이 낸다: RankStamp = 랭크 도장 소리, ScoreCount는 아직 소리 없음.
     /// </summary>
     private void PlayIntroSound(ResultIntroCue cue)
     {
@@ -741,6 +754,10 @@ public class Canvas_Result : UIBase
     public int TestReturnCount { get; private set; }
 #endif
 
+    /// <summary>
+    /// 다시 하기 (버튼 · F5). 건너뛰기에 쓴 입력의 소리는 ResultScene.TryConsumeSkip이 정한다 (랭크 전 = 랭크 도장, 랭크 뒤 = 클릭).
+    /// 이동할 때는 여기서 클릭 소리를 한 번 낸다 (버튼의 UIButtonSound는 클릭 소리를 끄고 이동 소리만).
+    /// </summary>
     private void OnClickRetry()
     {
         if (consumeSkip != null && consumeSkip()) return;
@@ -748,9 +765,11 @@ public class Canvas_Result : UIBase
 #if UNITY_EDITOR
         TestRetryCount++;
 #endif
+        PlayClickSound();
         onRetry?.Invoke();
     }
 
+    /// <summary>돌아가기 (버튼 · Enter · ESC). 소리 규칙은 다시 하기와 같다</summary>
     private void OnClickReturn()
     {
         if (consumeSkip != null && consumeSkip()) return;
@@ -758,7 +777,13 @@ public class Canvas_Result : UIBase
 #if UNITY_EDITOR
         TestReturnCount++;
 #endif
+        PlayClickSound();
         onReturn?.Invoke();
+    }
+
+    private static void PlayClickSound()
+    {
+        if (SoundManager.HasInstance) GameManager.Sound.PlayUiClick();
     }
 }
 

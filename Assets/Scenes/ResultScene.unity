@@ -2140,6 +2140,7 @@ GameObject:
   - component: {fileID: 532883189}
   - component: {fileID: 532883196}
   - component: {fileID: 532883195}
+  - component: {fileID: 532883197}
   m_Layer: 5
   m_Name: Btn_Retry
   m_TagString: Untagged
@@ -2303,6 +2304,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UIThemeColor
   role: 11
+--- !u!114 &532883197
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 532883187}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e04bba6a2c731b4b9754c830232727f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UIButtonSound
+  playClick: 0
 --- !u!1 &551386898
 GameObject:
   m_ObjectHideFlags: 0
@@ -8329,6 +8343,7 @@ GameObject:
   - component: {fileID: 1670568806}
   - component: {fileID: 1670568812}
   - component: {fileID: 1670568811}
+  - component: {fileID: 1670568813}
   m_Layer: 5
   m_Name: Btn_Return
   m_TagString: Untagged
@@ -8491,6 +8506,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UIThemeColor
   role: 4
+--- !u!114 &1670568813
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1670568804}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e04bba6a2c731b4b9754c830232727f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UIButtonSound
+  playClick: 0
 --- !u!1 &1685134788
 GameObject:
   m_ObjectHideFlags: 0

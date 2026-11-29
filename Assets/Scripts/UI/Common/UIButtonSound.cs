@@ -27,7 +27,8 @@ using UnityEngine.UI;
 /// - 팝업에 막힌 버튼은 이동 · 클릭 소리를 모두 내지 않는다 (IsBlockedByPopup). 화면 코드의 onClick 리스너가 이 컴포넌트보다 먼저 불려
 ///   팝업을 닫거나 열 수 있으므로 (팝업 버튼은 Init이 Awake보다 먼저라 그렇다) 판정은 그 결과에도 맞게 한다:
 ///   · 팝업 안 버튼: 그 팝업이 열려 있고 위에 다른 팝업이 있을 때만 막는다 (이 클릭이 그 팝업을 닫았으면 막지 않는다).
-///   · 화면(팝업 밖) 버튼: 팝업이 열려 있으면 막는다. 단 맨 위 팝업이 이번 프레임에 열렸으면(이 클릭이 연 팝업) 막지 않는다.
+///   · 화면(팝업 밖) 버튼: 팝업이 열려 있으면 막는다.
+///   · 둘 다 맨 위 팝업이 이번 프레임에 열렸으면(이 클릭이 연 팝업: 일시정지 메뉴 → 설정 창 · 확인 팝업 등) 막지 않는다.
 /// </summary>
 [RequireComponent(typeof(Selectable))]
 public class UIButtonSound : MonoBehaviour, ISelectHandler, IPointerClickHandler, ISubmitHandler
@@ -121,7 +122,8 @@ public class UIButtonSound : MonoBehaviour, ISelectHandler, IPointerClickHandler
         UIPopup top = GameManager.UI.TopPopup;
         // 소속 팝업은 쓸 때 찾는다 (드롭다운 목록 항목은 부모 없이 만들어진 뒤 드롭다운 아래로 옮겨져 Awake 때는 부모가 없다)
         UIPopup ownerPopup = GetComponentInParent<UIPopup>(true);
-        if (ownerPopup != null) return ownerPopup.IsOpen && top != ownerPopup;
-        return top == null || top.OpenedFrame != Time.frameCount;
+        bool topOpenedNow = top != null && top.OpenedFrame == Time.frameCount;
+        if (ownerPopup != null) return ownerPopup.IsOpen && top != ownerPopup && !topOpenedNow;
+        return !topOpenedNow;
     }
 }

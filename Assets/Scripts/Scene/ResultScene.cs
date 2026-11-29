@@ -12,6 +12,8 @@ using UnityEngine;
 /// - 등장 연출 (11/20, 기획서 3-5): 일반 플레이 결과만. Init에서 0초 상태(값 요소 숨김)를 만들고, 암전 로딩이 다 걷힌 OnEnter에서 시작한다 (4.3초 = GameConstants.ResultIntro.EndSeconds, 끝에 카이로스 입 전환 · 대화창).
 ///   테스트 플레이 · 자동 테스트 결과는 연출 없이 Init에서 바로 끝 상태다 (구분은 ResultData.isTestPlay, 진입 데이터로 넘어온 값).
 ///   연출 중 Enter · Esc · F5 · 버튼 클릭은 건너뛰기만 한다 (TryConsumeSkip). 건너뛴 프레임의 다른 입력도 쓰지 않는다 (다시 눌러야 이동).
+/// - 효과음 (11/29): 랭크 도장 소리는 Canvas_Result.IntroCue(RankStamp)를 받아 낸다 (연출 없는 테스트 플레이 · 자동 테스트 결과는 신호가 없어 소리 없음).
+///   건너뛰기 입력은 랭크 전이면 랭크 도장 소리만, 랭크 뒤면 클릭 소리. 이동 입력의 클릭 소리는 Canvas_Result가 낸다. 소리는 SoundManager(DontDestroy)라 씬을 떠나도 끊기지 않는다.
 /// - 씬을 직접 실행하면(진입 데이터 없음) 인스펙터의 가짜 결과로 화면을 확인한다.
 /// </summary>
 public class ResultScene : SceneBase
@@ -72,6 +74,8 @@ public class ResultScene : SceneBase
         result = taken ?? CreateTestResult();
         if (taken != null) SubmitRecord(result);
         canvas.Init(result, Retry, Return, TryConsumeSkip);
+        canvas.IntroCue -= OnIntroCue;
+        canvas.IntroCue += OnIntroCue;
         skippedFrame = -1;
         // 일반 플레이 결과만 등장 연출 (0초 상태로 두고 OnEnter에서 시작). 테스트 플레이 · 자동 테스트는 바로 끝 상태
         canvas.PrepareIntro(!result.isTestPlay && !IsIntroSkippedForTests);
@@ -119,14 +123,29 @@ public class ResultScene : SceneBase
     /// <summary>
     /// 버튼 · 키 입력을 처리하기 전에 부른다 (Canvas_Result 버튼 · F5 · Enter, OnBack의 ESC).
     /// 등장 연출 중이면 끝 상태로 건너뛰고 true (이 입력은 이동에 쓰지 않는다). 건너뛴 그 프레임의 다른 입력도 true.
+    /// 소리 (한 입력에 하나): 랭크가 찍히기 전이면 SkipIntro가 RankStamp 신호를 보내 랭크 도장 소리만, 이미 찍혔으면 클릭 소리.
+    /// 건너뛴 그 프레임의 다른 입력은 소리 없음.
     /// </summary>
     public bool TryConsumeSkip()
     {
         if (skippedFrame == Time.frameCount) return true;
         if (canvas == null || !canvas.IsIntroPlaying) return false;
+        bool wasStamped = canvas.IsRankStamped;
         canvas.SkipIntro();
         skippedFrame = Time.frameCount;
+        if (wasStamped && SoundManager.HasInstance) GameManager.Sound.PlayUiClick();
         return true;
+    }
+
+    /// <summary>등장 연출 신호: 랭크가 찍히는 순간(RankStamp, AP 이미지도 같다) 랭크 도장 소리. ScoreCount는 아직 소리 없음</summary>
+    private void OnIntroCue(ResultIntroCue cue)
+    {
+        if (cue == ResultIntroCue.RankStamp && SoundManager.HasInstance) GameManager.Sound.PlayRankBadge();
+    }
+
+    private void OnDestroy()
+    {
+        if (canvas != null) canvas.IntroCue -= OnIntroCue;
     }
 
     /// <summary>

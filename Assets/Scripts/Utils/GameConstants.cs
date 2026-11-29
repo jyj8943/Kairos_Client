@@ -1129,6 +1129,12 @@ public static class GameConstants
 
         /// <summary>슬라이더 값이 바뀔 때 이동 소리의 최소 간격 (초, unscaled). 마우스로 끄는 동안 너무 잦지 않게 (설정 창 음량)</summary>
         public const float UiSliderSfxMinInterval = 0.08f;
+
+        /// <summary>인게임 일시정지 소리 (ESC로 일시정지 메뉴를 열 때, Resources 기준 경로, 확장자 없음)</summary>
+        public const string PauseSfxPath = "Sound/SFX/Pause";
+
+        /// <summary>결과 화면 랭크 도장 소리 (랭크가 찍히는 순간 · 찍히기 전 건너뛰기, Resources 기준 경로, 확장자 없음)</summary>
+        public const string RankBadgeSfxPath = "Sound/SFX/Rank_Badge";
     }
 
     public static class SongSelect

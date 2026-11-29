@@ -17,6 +17,7 @@ using UnityEngine.InputSystem;
 /// - 테스트 플레이(진입 데이터에 TestPlayData)면 파일 대신 넘겨받은 채보를 쓰고, 시작 박 앞의 노트는 건너뛴다.
 ///   노래는 시작 위치 2초 전부터 들려준다.
 /// - ESC(팝업이 없을 때 UIManager가 OnBack을 부름)나 창 포커스를 잃으면 일시정지 메뉴(Popup_Pause)를 연다.
+///   ESC로 열 때만 일시정지 소리(SoundManager.PlayPause)를 노래를 멈춘 같은 프레임에 낸다 (자동 일시정지는 소리 없음, 11/29).
 ///   멈추면 노래·곡 시간·노트·놓침 MISS·라인 키·자동 플레이가 모두 멈추고, "계속"을 누르면 3초 카운트다운 뒤 멈춘 위치에서 이어진다.
 ///   재시작·나가기는 결과 씬을 거치지 않는다. 나가는 곳은 CreateReturnTarget()이 진입 데이터로 정한다 (곡 선택 / 테스트 플레이면 에디터).
 /// - 롱노트 (롱노트 판정 세부 규칙): 키를 뗄 때 OnLaneReleased로 끝 판정을 낸다. 판정 글자는 숏노트와 롱노트 종합 판정 때만 띄우고,
@@ -1016,7 +1017,7 @@ public class InGameScene : SceneBase
             Debug.Log($"[InGameScene] 곡 끝 연출 중 ESC 무시 (연출 {canvas.Banner.Elapsed:0.00}초)", this);
             return;
         }
-        RequestPause("ESC");
+        RequestPauseWithSound("ESC", true);
     }
 
 #if UNITY_EDITOR
@@ -1054,9 +1055,19 @@ public class InGameScene : SceneBase
     }
 
     /// <summary>
-    /// 일시정지 메뉴를 연다. 이미 팝업(일시정지·확인)이 열려 있으면 그대로 둔다.
+    /// 일시정지 메뉴를 연다 (소리 없음: 창 포커스 잃음 · 앱 일시정지 = 자동 일시정지). 이미 팝업(일시정지·확인)이 열려 있으면 그대로 둔다.
     /// </summary>
     private void RequestPause(string reason)
+    {
+        RequestPauseWithSound(reason, false);
+    }
+
+    /// <summary>
+    /// 일시정지 메뉴를 연다. 사용자가 ESC로 연 경우만(playSound) 일시정지 소리를 노래를 멈춘 같은 프레임에 낸다.
+    /// 일시정지할 수 없는 상태(곡 끝 연출 · 암전 · 로딩 중)는 팝업도 소리도 없다.
+    /// </summary>
+    /// <param name="playSound">ESC로 사용자가 직접 연 일시정지면 true</param>
+    private void RequestPauseWithSound(string reason, bool playSound)
     {
         if (!CanPause) return;
         if (UIManager.HasInstance && GameManager.UI.HasOpenPopup) return;
@@ -1074,6 +1085,8 @@ public class InGameScene : SceneBase
             // 아직 안 울린 시작 메트로놈 클릭은 취소한다 (재개해도 다시 예약하지 않는다)
             GameManager.Sound.CancelScheduledSfx();
         }
+        // 재개 카운트다운 중 ESC면 노래는 이미 멈춰 있다 (메뉴를 다시 여는 것이므로 소리는 같이 낸다)
+        if (playSound) GameManager.Sound.PlayPause();
 
         // 지금 곡 카드의 진행 시간은 열 때의 곡 시간으로 채운다
         pausePopup.SetTime(GameManager.Sound.SongTime, song.Length);

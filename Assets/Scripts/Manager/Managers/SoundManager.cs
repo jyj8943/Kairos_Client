@@ -11,6 +11,7 @@ using UnityEngine;
 ///   앞으로 추가하는 BGM·효과음도 따로 AudioSource를 두지 말고 이 매니저를 거쳐 재생해야 음량이 적용된다.
 /// - UI 효과음(11/29): 이동(PlayUiMove)·클릭(PlayUiClick). Init에서 Resources로 미리 불러오고(GameConstants.Sound 경로) PlaySfx를 거친다.
 ///   같은 UI 효과음이 GameConstants.Sound.UiSfxMinInterval(unscaled) 안에 다시 오면 무시한다. 매니저가 DontDestroy라 씬이 바뀌어도 끊기지 않는다.
+///   일시정지(PlayPause) · 결과 랭크 도장(PlayRankBadge)도 같이 미리 불러온다 (간격 제한 없음, 부르는 쪽이 한 번만 부른다).
 /// - 곡 미리 듣기(곡 선택, 11/25)는 노래와 따로 미리 듣기 전용 AudioSource(previewSource)를 쓴다 (PlayPreview · StopPreview, 시간표 SongPreviewSequencer).
 ///   곡 시간(SongTime)·DSP 예약과 상관없고 시간은 unscaledDeltaTime으로 잰다. 음량 = 메인 × 음악 × 페이드 × GameConstants.SongPreview.Volume.
 /// - 재생 배율(PlaybackRate, 기본 1.0): 에디터 테스트를 빠르게 돌릴 때만 바꾼다 (SetPlaybackRateForTests, Unity 에디터 전용).
@@ -42,6 +43,19 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     private float lastUiMoveTime = float.NegativeInfinity;
     private float lastUiClickTime = float.NegativeInfinity;
     private float lastUiSliderTime = float.NegativeInfinity;
+    private AudioClip pauseClip;
+    private AudioClip rankBadgeClip;
+
+    /// <summary>일시정지 소리를 낸 횟수 · 마지막으로 낸 프레임 (확인용)</summary>
+    public int PausePlayCount { get; private set; }
+    public int LastPausePlayFrame { get; private set; } = -1;
+
+    /// <summary>랭크 도장 소리를 낸 횟수 (확인용)</summary>
+    public int RankBadgePlayCount { get; private set; }
+
+    /// <summary>미리 불러온 일시정지 · 랭크 도장 소리 (확인용)</summary>
+    public AudioClip PauseClip => pauseClip;
+    public AudioClip RankBadgeClip => rankBadgeClip;
 
     /// <summary>UI 이동 소리를 실제로 낸 횟수 (확인용, 간격 때문에 무시한 것은 세지 않는다)</summary>
     public int UiMovePlayCount { get; private set; }
@@ -347,7 +361,11 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
 
         clock.Pause(AudioSettings.dspTime, Time.realtimeSinceStartupAsDouble);
         if (musicSource != null) musicSource.Stop();
+        LastMusicPauseFrame = Time.frameCount;
     }
+
+    /// <summary>마지막으로 PauseMusic이 노래를 멈춘 프레임 (확인용, 일시정지 소리와 같은 프레임인지 본다)</summary>
+    public int LastMusicPauseFrame { get; private set; } = -1;
 
     /// <summary>
     /// 일시정지한 노래를 이어서 재생한다. 곡 시간은 멈춘 값에서 이어진다.
@@ -424,6 +442,28 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
         lastUiMoveTime = float.NegativeInfinity;
         lastUiClickTime = float.NegativeInfinity;
         lastUiSliderTime = float.NegativeInfinity;
+
+        pauseClip = Resources.Load<AudioClip>(GameConstants.Sound.PauseSfxPath);
+        rankBadgeClip = Resources.Load<AudioClip>(GameConstants.Sound.RankBadgeSfxPath);
+        if (pauseClip == null) Debug.LogWarning($"[SoundManager] 일시정지 소리를 찾지 못했습니다: {GameConstants.Sound.PauseSfxPath}", this);
+        if (rankBadgeClip == null) Debug.LogWarning($"[SoundManager] 랭크 도장 소리를 찾지 못했습니다: {GameConstants.Sound.RankBadgeSfxPath}", this);
+    }
+
+    /// <summary>일시정지 소리 (InGameScene: ESC로 일시정지 메뉴를 열 때만, 노래를 멈춘 같은 프레임). PlaySfx를 거친다 (효과음 음량)</summary>
+    public void PlayPause()
+    {
+        if (pauseClip == null || sfxSources == null || sfxSources.Length == 0) return;
+        PlaySfx(pauseClip);
+        PausePlayCount++;
+        LastPausePlayFrame = Time.frameCount;
+    }
+
+    /// <summary>랭크 도장 소리 (ResultScene: 등장 연출의 RankStamp 신호 · 찍히기 전 건너뛰기). PlaySfx를 거친다 (효과음 음량)</summary>
+    public void PlayRankBadge()
+    {
+        if (rankBadgeClip == null || sfxSources == null || sfxSources.Length == 0) return;
+        PlaySfx(rankBadgeClip);
+        RankBadgePlayCount++;
     }
 
     /// <summary>

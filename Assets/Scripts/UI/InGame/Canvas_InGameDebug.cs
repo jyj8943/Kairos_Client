@@ -12,6 +12,7 @@ using UnityEngine.UI;
 /// - 빛기둥·키음 토글은 DevPlaySettings 값을 바꾼다. 판정·점수·입력은 그대로이고 표시와 소리만 끈다.
 /// - 게임을 멈추지 않는다: UIPopup이 아니라 팝업 스택에 들어가지 않으므로 라인 키·ESC 일시정지가 그대로 동작한다.
 /// - 토글은 마우스로 누른다. 누른 뒤 EventSystem 선택을 비워 Enter·Space가 토글을 다시 누르지 않게 하고, 내비게이션은 끈다.
+/// - 토글 값이 바뀌면 UI 이동 소리를 낸다 (11/29).
 /// </summary>
 public class Canvas_InGameDebug : MonoBehaviour
 {
@@ -112,11 +113,18 @@ public class Canvas_InGameDebug : MonoBehaviour
         AfterToggle();
     }
 
+    /// <summary>토글 값이 바뀌었을 때 이동 소리 (Init의 값 채우기는 SetIsOnWithoutNotify라 오지 않는다)</summary>
+    private static void PlayToggleSound()
+    {
+        if (SoundManager.HasInstance) GameManager.Sound.PlayUiMove();
+    }
+
     /// <summary>
     /// 토글을 누른 뒤: 선택을 비워 Enter·Space가 토글을 다시 누르지 않게 하고 상태를 다시 쓴다.
     /// </summary>
     private void AfterToggle()
     {
+        PlayToggleSound();
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         RefreshStatus();
         Debug.Log($"[Canvas_InGameDebug] {statusText.text}", this);
