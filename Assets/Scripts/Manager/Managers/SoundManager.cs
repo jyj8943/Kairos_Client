@@ -11,7 +11,7 @@ using UnityEngine;
 ///   앞으로 추가하는 BGM·효과음도 따로 AudioSource를 두지 말고 이 매니저를 거쳐 재생해야 음량이 적용된다.
 /// - UI 효과음(11/29): 이동(PlayUiMove)·클릭(PlayUiClick). Init에서 Resources로 미리 불러오고(GameConstants.Sound 경로) PlaySfx를 거친다.
 ///   같은 UI 효과음이 GameConstants.Sound.UiSfxMinInterval(unscaled) 안에 다시 오면 무시한다. 매니저가 DontDestroy라 씬이 바뀌어도 끊기지 않는다.
-///   일시정지(PlayPause) · 결과 랭크 도장(PlayRankBadge)도 같이 미리 불러온다 (간격 제한 없음, 부르는 쪽이 한 번만 부른다).
+///   일시정지(PlayPause) · 결과 랭크 도장(PlayRankBadge) · 곡 끝 FC/AP 연출(PlayClear) · 곡 선택 시작(PlaySongSelectStart)도 같이 미리 불러온다 (간격 제한 없음, 부르는 쪽이 한 번만 부른다).
 /// - 곡 미리 듣기(곡 선택, 11/25)는 노래와 따로 미리 듣기 전용 AudioSource(previewSource)를 쓴다 (PlayPreview · StopPreview, 시간표 SongPreviewSequencer).
 ///   곡 시간(SongTime)·DSP 예약과 상관없고 시간은 unscaledDeltaTime으로 잰다. 음량 = 메인 × 음악 × 페이드 × GameConstants.SongPreview.Volume.
 /// - 재생 배율(PlaybackRate, 기본 1.0): 에디터 테스트를 빠르게 돌릴 때만 바꾼다 (SetPlaybackRateForTests, Unity 에디터 전용).
@@ -45,6 +45,23 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     private float lastUiSliderTime = float.NegativeInfinity;
     private AudioClip pauseClip;
     private AudioClip rankBadgeClip;
+    private AudioClip clearAllPerfectClip;
+    private AudioClip clearFullComboClip;
+    private AudioClip songSelectStartClip;
+
+    /// <summary>곡 선택 시작 소리를 낸 횟수 (확인용)</summary>
+    public int SongSelectStartPlayCount { get; private set; }
+
+    /// <summary>미리 불러온 곡 선택 시작 소리 (확인용)</summary>
+    public AudioClip SongSelectStartClip => songSelectStartClip;
+
+    /// <summary>곡 끝 FC/AP 연출 소리를 낸 횟수 · 마지막으로 낸 종류 (확인용)</summary>
+    public int ClearPlayCount { get; private set; }
+    public ClearType LastClearSfxType { get; private set; } = ClearType.None;
+
+    /// <summary>미리 불러온 곡 끝 연출 소리 (확인용)</summary>
+    public AudioClip ClearAllPerfectClip => clearAllPerfectClip;
+    public AudioClip ClearFullComboClip => clearFullComboClip;
 
     /// <summary>일시정지 소리를 낸 횟수 · 마지막으로 낸 프레임 (확인용)</summary>
     public int PausePlayCount { get; private set; }
@@ -447,6 +464,14 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
         rankBadgeClip = Resources.Load<AudioClip>(GameConstants.Sound.RankBadgeSfxPath);
         if (pauseClip == null) Debug.LogWarning($"[SoundManager] 일시정지 소리를 찾지 못했습니다: {GameConstants.Sound.PauseSfxPath}", this);
         if (rankBadgeClip == null) Debug.LogWarning($"[SoundManager] 랭크 도장 소리를 찾지 못했습니다: {GameConstants.Sound.RankBadgeSfxPath}", this);
+
+        clearAllPerfectClip = Resources.Load<AudioClip>(GameConstants.Sound.ClearAllPerfectSfxPath);
+        clearFullComboClip = Resources.Load<AudioClip>(GameConstants.Sound.ClearFullComboSfxPath);
+        if (clearAllPerfectClip == null) Debug.LogWarning($"[SoundManager] ALL PERFECT 연출 소리를 찾지 못했습니다: {GameConstants.Sound.ClearAllPerfectSfxPath}", this);
+        if (clearFullComboClip == null) Debug.LogWarning($"[SoundManager] FULL COMBO 연출 소리를 찾지 못했습니다: {GameConstants.Sound.ClearFullComboSfxPath}", this);
+
+        songSelectStartClip = Resources.Load<AudioClip>(GameConstants.Sound.SongSelectStartSfxPath);
+        if (songSelectStartClip == null) Debug.LogWarning($"[SoundManager] 곡 선택 시작 소리를 찾지 못했습니다: {GameConstants.Sound.SongSelectStartSfxPath}", this);
     }
 
     /// <summary>일시정지 소리 (InGameScene: ESC로 일시정지 메뉴를 열 때만, 노래를 멈춘 같은 프레임). PlaySfx를 거친다 (효과음 음량)</summary>
@@ -464,6 +489,31 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
         if (rankBadgeClip == null || sfxSources == null || sfxSources.Length == 0) return;
         PlaySfx(rankBadgeClip);
         RankBadgePlayCount++;
+    }
+
+    /// <summary>
+    /// 곡 끝 FC/AP 연출 소리 (InGameScene: 모든 노트 판정 순간, ClearBanner.Play와 같은 프레임). None이면 내지 않는다.
+    /// 소리 안의 시간표가 ClearBannerTimeline과 맞춰져 있다 (0~1.0초 시계 감기, 1.0초 12시). PlaySfx를 거친다 (효과음 음량)
+    /// </summary>
+    public void PlayClear(ClearType type)
+    {
+        AudioClip clip = type == ClearType.AllPerfect ? clearAllPerfectClip
+            : type == ClearType.FullCombo ? clearFullComboClip : null;
+        if (clip == null || sfxSources == null || sfxSources.Length == 0) return;
+        PlaySfx(clip);
+        ClearPlayCount++;
+        LastClearSfxType = type;
+    }
+
+    /// <summary>
+    /// 곡 선택 시작 소리 (Canvas_SongSelect.StartGame: 인게임 시작이 실제로 시작된 뒤, 클릭 소리 대신 한 번).
+    /// 미리 듣기 곡이 페이드아웃되는 위에서 나고, 이어지는 곡 로딩은 무음이다. PlaySfx를 거친다 (효과음 음량)
+    /// </summary>
+    public void PlaySongSelectStart()
+    {
+        if (songSelectStartClip == null || sfxSources == null || sfxSources.Length == 0) return;
+        PlaySfx(songSelectStartClip);
+        SongSelectStartPlayCount++;
     }
 
     /// <summary>

@@ -525,6 +525,8 @@ public class InGameScene : SceneBase
             bool ap = clearType == ClearType.AllPerfect;
             // AP: PERFECT 수 / 노트 수, FC: 최대 콤보 / 가능한 최대 콤보 (롱노트 유지 틱이 없으면 노트 수와 같다)
             canvas.PlayClear(clearType, ap ? score.PerfectCount : score.MaxCombo, ap ? score.TotalNotes : score.MaxPossibleCombo);
+            // 연출 소리 (None이면 내지 않는다). 연출과 같은 프레임에 낸다
+            if (clearType != ClearType.None) GameManager.Sound.PlayClear(clearType);
             Debug.Log($"[InGameScene] 모든 노트 판정: 곡 시간 {songTime:0.###}초, {GameConstants.Play.ResultDelaySeconds}초 뒤 결과로, 연출 {clearType}" +
                       $"{(IsTestPlay ? " (테스트 플레이)" : "")}{(isAutoPlay ? " (자동 플레이)" : "")}", this);
             OnAllNotesJudged?.Invoke();

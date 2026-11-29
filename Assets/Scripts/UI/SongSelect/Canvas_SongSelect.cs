@@ -1422,7 +1422,8 @@ public class Canvas_SongSelect : UIBase
         LogState("시작");
         if (InGameLauncher.Start(data))
         {
-            PlayClickSound();
+            // 인게임 시작은 클릭 소리 대신 시작 소리 (DJ 되감기, 이어지는 곡 로딩은 무음)
+            if (SoundManager.HasInstance) GameManager.Sound.PlaySongSelectStart();
             SetLeaving();
         }
     }

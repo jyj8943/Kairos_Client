@@ -1135,6 +1135,15 @@ public static class GameConstants
 
         /// <summary>결과 화면 랭크 도장 소리 (랭크가 찍히는 순간 · 찍히기 전 건너뛰기, Resources 기준 경로, 확장자 없음)</summary>
         public const string RankBadgeSfxPath = "Sound/SFX/Rank_Badge";
+
+        /// <summary>곡 끝 ALL PERFECT 연출 소리 (모든 노트 판정 순간, 3초 · 1.0초에 12시 "철컥", Resources 기준 경로, 확장자 없음)</summary>
+        public const string ClearAllPerfectSfxPath = "Sound/SFX/Clear_AllPerfect";
+
+        /// <summary>곡 끝 FULL COMBO 연출 소리 (모든 노트 판정 순간, 3초, Resources 기준 경로, 확장자 없음)</summary>
+        public const string ClearFullComboSfxPath = "Sound/SFX/Clear_FullCombo";
+
+        /// <summary>곡 선택 시작 소리 (Enter · 시작 버튼으로 인게임을 시작할 때 클릭 소리 대신, DJ 되감기. 곡 로딩은 무음, Resources 기준 경로, 확장자 없음)</summary>
+        public const string SongSelectStartSfxPath = "Sound/SFX/SongSelect_Start";
     }
 
     public static class SongSelect
