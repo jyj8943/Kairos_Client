@@ -1,6 +1,10 @@
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Utilities;
 using UnityEngine.UI;
 
 /// <summary>
@@ -10,6 +14,10 @@ using UnityEngine.UI;
 /// - 키보드 이동(↑↓, Enter)은 EventSystem이 맡는다. ESC(TitleScene.OnBack)는 종료 확인 팝업을 연다 (RequestQuit).
 /// - 아래쪽 키 안내 줄(KeyGuideBar): ↑↓ 이동 · Enter 선택 · ESC 종료.
 /// - 메뉴 버튼은 한글 + 영문 작은 글씨(GameConstants.Title), 선택된 버튼만 UISelectHighlight로 강조한다 (기획서 3-2, 11/17 개편).
+/// - 입장 연출 (11/30, 와이어프레임 22_Title_Intro): 부트 후 첫 입장에서만 (TitleScene이 진입 데이터로 정해 PrepareIntro · PlayIntro).
+///   시계는 타이틀 BGM 재생 위치, 계산은 TitleIntroRules. 위치는 "처음 anchoredPosition + 오프셋", 알파는 요소마다 CanvasGroup, 배경은 localScale.
+///   메뉴 버튼은 Menu(VerticalLayoutGroup) 아래 빈 칸(PlaySlot · EditorSlot · SettingsSlot · QuitSlot, 레이아웃 없음) 안에 있어 버튼을 옮겨도 레이아웃이 덮어쓰지 않는다.
+///   선택 강조(Img_SelectBar)는 버튼 아래라 버튼 CanvasGroup과 같이 나타난다. 연출 중 아무 버튼 입력(InputSystem.onAnyButtonPress)은 끝 상태로 건너뛰기만 한다.
 /// </summary>
 public class Canvas_Title : UIBase
 {
@@ -36,6 +44,16 @@ public class Canvas_Title : UIBase
     [Tooltip("메뉴 버튼 선택 강조 (Btn_Play, Btn_Editor, Btn_Settings, Btn_Quit의 UISelectHighlight)")]
     [SerializeField] private UISelectHighlight[] menuHighlights;
 
+    [Header("입장 연출 (11/30)")]
+    [Tooltip("배경 일러스트 (Img_Background). 크기는 localScale로 바꾼다")]
+    [SerializeField] private RectTransform backgroundRect;
+    [Tooltip("로고 밑줄 (Img_LogoLine). 로고와 같이 나타난다")]
+    [SerializeField] private RectTransform logoLine;
+    [Tooltip("맨 앞 검정 덮개 (Img_IntroBlack, 색은 UITheme.titleIntroBlack · 레이캐스트 끔). 평소에는 알파 0")]
+    [SerializeField] private Image introBlack;
+    [Tooltip("버전 표시 (Txt_Version). 키 안내 줄과 같이 나타난다")]
+    [SerializeField] private RectTransform versionRect;
+
     private bool isLeaving;
 
     /// <summary>
@@ -53,6 +71,7 @@ public class Canvas_Title : UIBase
         InitKeyGuide();
         InitMenuTexts();
         SyncHighlights();
+        InitIntroParts();
     }
 
     /// <summary>로고 글자 간격과 메뉴 영문 글자 (GameConstants.Title)</summary>
@@ -125,6 +144,279 @@ public class Canvas_Title : UIBase
     private void OnDestroy()
     {
         RemoveListeners();
+        StopIntroInput();
+    }
+
+    // ───── 입장 연출 (11/30) ─────
+
+    /// <summary>연출에서 움직이는 요소 하나 (CanvasGroup 알파 · 처음 위치)</summary>
+    private struct IntroPart
+    {
+        public RectTransform Rect;
+        public CanvasGroup Group;
+        public Vector2 BasePosition;
+    }
+
+    private enum IntroState
+    {
+        /// <summary>연출 없음 · 끝남 (끝 상태)</summary>
+        None,
+        /// <summary>Init에서 0초 상태로 두고 PlayIntro를 기다림</summary>
+        Pending,
+        /// <summary>재생 중</summary>
+        Playing
+    }
+
+    private IntroPart logoPart, logoLinePart, blackPart, keyGuidePart, versionPart;
+    private readonly IntroPart[] buttonParts = new IntroPart[TitleIntroRules.ButtonCount];
+    private Vector3 backgroundBaseScale = Vector3.one;
+    private IntroState introState = IntroState.None;
+    private double introTime;
+    private double introStartRealtime;
+    private bool introUsesBgm;
+    private int introSkippedFrame = -1;
+    private bool isInputHeld;
+    private bool savedNavigation = true;
+    private IDisposable anyButtonListener;
+
+    /// <summary>입장 연출을 재생 중이면 true (메뉴 조작을 받지 않는다)</summary>
+    public bool IsIntroPlaying => introState == IntroState.Playing;
+
+    /// <summary>입장 연출을 OnEnter에서 시작할 차례면 true</summary>
+    public bool IsIntroPending => introState == IntroState.Pending;
+
+    /// <summary>지금 연출 시간 (초, BGM 위치 기준. 끝났거나 없으면 마지막 값)</summary>
+    public double IntroTime => introTime;
+
+    /// <summary>연출 시계가 타이틀 BGM 위치면 true (BGM이 없어 unscaled 시간으로 대신 재면 false, 확인용)</summary>
+    public bool IntroUsesBgm => introUsesBgm;
+
+    /// <summary>메뉴 조작을 막고 있으면 true (연출 중 · 건너뛴 그 프레임, 확인용)</summary>
+    public bool IsIntroInputHeld => isInputHeld;
+
+    /// <summary>요소 값 (확인용): 검정 · 로고 · 버튼 i · 키 안내 · 버전의 CanvasGroup, 배경 크기</summary>
+    public CanvasGroup IntroBlackGroup => blackPart.Group;
+    public CanvasGroup LogoGroup => logoPart.Group;
+    public CanvasGroup LogoLineGroup => logoLinePart.Group;
+    public CanvasGroup KeyGuideGroup => keyGuidePart.Group;
+    public CanvasGroup VersionGroup => versionPart.Group;
+    public CanvasGroup ButtonGroup(int index) => buttonParts[index].Group;
+    public RectTransform ButtonRect(int index) => buttonParts[index].Rect;
+    public Vector2 ButtonBasePosition(int index) => buttonParts[index].BasePosition;
+    public RectTransform LogoRect => logoPart.Rect;
+    public Vector2 LogoBasePosition => logoPart.BasePosition;
+    public RectTransform KeyGuideRect => keyGuidePart.Rect;
+    public Vector2 KeyGuideBasePosition => keyGuidePart.BasePosition;
+    public Vector3 BackgroundScale => backgroundRect != null ? backgroundRect.localScale : Vector3.one;
+
+    /// <summary>
+    /// 연출 요소의 CanvasGroup을 마련하고 처음 위치를 기억한 뒤 끝 상태(연출 없는 처음 상태)로 둔다.
+    /// 메뉴 버튼은 VerticalLayoutGroup(Menu) 바로 아래가 아니라 레이아웃이 없는 빈 칸(PlaySlot 등) 안에 있어, 버튼 자신의 anchoredPosition을 옮겨도 레이아웃이 덮어쓰지 않는다.
+    /// </summary>
+    private void InitIntroParts()
+    {
+        UITheme theme = UITheme.Current;
+        if (introBlack != null)
+        {
+            introBlack.color = theme.titleIntroBlack;
+            introBlack.raycastTarget = false;
+        }
+
+        logoPart = MakePart(logoText != null ? logoText.rectTransform : null);
+        logoLinePart = MakePart(logoLine);
+        blackPart = MakePart(introBlack != null ? introBlack.rectTransform : null);
+        keyGuidePart = MakePart(keyGuideBar != null ? (RectTransform)keyGuideBar.transform : null);
+        versionPart = MakePart(versionRect);
+        Button[] buttons = { playButton, editorButton, settingsButton, quitButton };
+        for (int i = 0; i < buttonParts.Length; i++)
+            buttonParts[i] = MakePart(buttons[i] != null ? (RectTransform)buttons[i].transform : null);
+        if (backgroundRect != null) backgroundBaseScale = backgroundRect.localScale;
+
+        introState = IntroState.None;
+        introSkippedFrame = -1;
+        ApplyIntroEnd();
+    }
+
+    private static IntroPart MakePart(RectTransform rect)
+    {
+        if (rect == null) return default;
+        CanvasGroup group = rect.GetComponent<CanvasGroup>();
+        if (group == null) group = rect.gameObject.AddComponent<CanvasGroup>();
+        return new IntroPart { Rect = rect, Group = group, BasePosition = rect.anchoredPosition };
+    }
+
+    /// <summary>
+    /// 입장 연출을 준비한다 (TitleScene.Init). play면 0초 상태(검정 · 요소 숨김)로 두고 OnEnter의 PlayIntro를 기다린다. 아니면 끝 상태 그대로.
+    /// </summary>
+    public void PrepareIntro(bool play)
+    {
+        if (!play)
+        {
+            introState = IntroState.None;
+            ApplyIntroEnd();
+            return;
+        }
+        introState = IntroState.Pending;
+        introTime = 0;
+        ApplyIntro(0);
+        SetMenuRaycasts(false);
+    }
+
+    /// <summary>
+    /// 입장 연출을 시작한다 (TitleScene.OnEnter, PlayBgm 뒤). 시계는 타이틀 BGM 재생 위치 (BGM이 없으면 경고 후 unscaled 시간).
+    /// 끝날 때까지 메뉴 이동 · Enter(EventSystem 전달 끔) · 마우스(버튼 레이캐스트 끔)를 받지 않고, 아무 버튼 입력은 건너뛰기로만 쓴다.
+    /// </summary>
+    public void PlayIntro()
+    {
+        if (introState != IntroState.Pending) return;
+        introState = IntroState.Playing;
+        introStartRealtime = Time.realtimeSinceStartupAsDouble;
+        introTime = 0;
+        SoundManager sound = SoundManager.HasInstance ? GameManager.Sound : null;
+        introUsesBgm = sound != null && sound.TitleBgmClip != null && sound.BgmClip == sound.TitleBgmClip;
+        if (!introUsesBgm) Debug.LogWarning("[Canvas_Title] 타이틀 BGM이 재생 중이 아니라 입장 연출을 unscaled 시간으로 잽니다.", this);
+
+        HoldInput(true);
+        EventSystem eventSystem = EventSystem.current;
+        if (eventSystem != null && playButton != null) eventSystem.SetSelectedGameObject(playButton.gameObject); // 코드 선택이라 이동 소리 없음 (버튼과 함께 숨김)
+        anyButtonListener?.Dispose();
+        anyButtonListener = InputSystem.onAnyButtonPress.Call(OnAnyButtonPress);
+        Debug.Log($"[Canvas_Title] 입장 연출 시작 (시계: {(introUsesBgm ? "타이틀 BGM 위치" : "unscaled 시간")}, 끝 {TitleIntroRules.EndTime:0.000}초)", this);
+        StepIntro();
+    }
+
+    /// <summary>
+    /// 연출 중이면 끝 상태로 건너뛰고 true (그 입력은 메뉴에 쓰지 않는다). 건너뛴 그 프레임의 다른 입력도 true.
+    /// 메뉴 조작은 다음 프레임부터, 건너뛰기에 쓴 키 · 마우스 버튼을 뗀 뒤에 받는다 (그 프레임의 Submit · Cancel, 누르고 있는 ↓가 메뉴로 가지 않게). 소리는 내지 않는다.
+    /// </summary>
+    public bool TryConsumeIntroSkip()
+    {
+        if (introSkippedFrame == Time.frameCount) return true;
+        if (introState != IntroState.Playing) return false;
+        introSkippedFrame = Time.frameCount;
+        Debug.Log($"[Canvas_Title] 입장 연출 건너뜀: {introTime:0.000}초에 끝 상태로", this);
+        FinishIntro(false);
+        return true;
+    }
+
+    /// <summary>씬을 떠날 때 (TitleScene.OnExit): 연출 중이면 끝 상태로 두고 입력 구독 · 막기를 바로 푼다</summary>
+    public void StopIntro()
+    {
+        if (introState == IntroState.Playing) FinishIntro(true);
+        introState = IntroState.None;
+        StopIntroInput();
+        if (isInputHeld) HoldInput(false);
+    }
+
+    private void Update()
+    {
+        if (introState == IntroState.Playing) StepIntro();
+        else if (isInputHeld && introState == IntroState.None && Time.frameCount > introSkippedFrame && !IsAnyButtonHeld()) HoldInput(false);
+    }
+
+    /// <summary>
+    /// 건너뛰기에 쓴 키 · 마우스 버튼을 아직 누르고 있으면 true. 누른 채로 메뉴 조작을 열면 그 키(↓ 등)가 메뉴 이동으로 이어지므로, 뗄 때까지 막아 둔다.
+    /// </summary>
+    private static bool IsAnyButtonHeld()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null && keyboard.anyKey.isPressed) return true;
+        Mouse mouse = Mouse.current;
+        if (mouse != null && mouse.enabled && (mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed)) return true;
+        return false;
+    }
+
+    private void StepIntro()
+    {
+        double fallback = Time.realtimeSinceStartupAsDouble - introStartRealtime;
+        bool hasBgm = introUsesBgm && SoundManager.HasInstance && GameManager.Sound.BgmClip == GameManager.Sound.TitleBgmClip;
+        introTime = TitleIntroRules.NextTime(introTime, hasBgm, hasBgm ? GameManager.Sound.BgmPosition : 0, fallback);
+        ApplyIntro(introTime);
+        if (TitleIntroRules.IsOver(introTime))
+        {
+            Debug.Log($"[Canvas_Title] 입장 연출 끝: {introTime:0.000}초", this);
+            FinishIntro(true);
+        }
+    }
+
+    /// <summary>끝 상태를 적용하고 Btn_Play를 선택한다. releaseNow면 메뉴 조작을 바로, 아니면 다음 프레임에 연다 (건너뛰기)</summary>
+    private void FinishIntro(bool releaseNow)
+    {
+        introState = IntroState.None;
+        StopIntroInput();
+        ApplyIntroEnd();
+        EventSystem eventSystem = EventSystem.current;
+        if (eventSystem != null && playButton != null) eventSystem.SetSelectedGameObject(playButton.gameObject);
+        if (releaseNow) HoldInput(false);
+    }
+
+    private void OnAnyButtonPress(InputControl control)
+    {
+        TryConsumeIntroSkip();
+    }
+
+    private void StopIntroInput()
+    {
+        anyButtonListener?.Dispose();
+        anyButtonListener = null;
+    }
+
+    /// <summary>메뉴 조작을 막거나 연다: EventSystem 방향키 · Enter 전달(sendNavigationEvents, UI 맵은 그대로)과 버튼 마우스 레이캐스트</summary>
+    private void HoldInput(bool hold)
+    {
+        if (hold == isInputHeld) return;
+        isInputHeld = hold;
+        EventSystem eventSystem = EventSystem.current;
+        if (hold)
+        {
+            savedNavigation = eventSystem == null || eventSystem.sendNavigationEvents;
+            if (eventSystem != null) eventSystem.sendNavigationEvents = false;
+        }
+        else if (eventSystem != null)
+        {
+            eventSystem.sendNavigationEvents = savedNavigation;
+        }
+        SetMenuRaycasts(!hold);
+    }
+
+    private void SetMenuRaycasts(bool on)
+    {
+        foreach (IntroPart part in buttonParts)
+        {
+            if (part.Group == null) continue;
+            part.Group.blocksRaycasts = on;
+            part.Group.interactable = true; // 끄면 버튼이 비활성 색으로 바뀐다 (보이는 동안 막기는 레이캐스트 · 전달 끄기로)
+        }
+    }
+
+    /// <summary>끝 상태: 처음 값 그대로 (오프셋 0 · 크기 1 · 알파 1, 검정 0)</summary>
+    private void ApplyIntroEnd()
+    {
+        ApplyIntro(TitleIntroRules.EndTime + 1.0);
+        SetMenuRaycasts(true);
+    }
+
+    /// <summary>시각 t(초)의 값을 요소에 옮긴다 (TitleIntroRules)</summary>
+    private void ApplyIntro(double t)
+    {
+        SetPart(blackPart, TitleIntroRules.BlackAlpha(t), Vector2.zero);
+        if (backgroundRect != null) backgroundRect.localScale = backgroundBaseScale * TitleIntroRules.BackgroundScale(t);
+        float logoAlpha = TitleIntroRules.LogoAlpha(t);
+        Vector2 logoOffset = TitleIntroRules.LogoOffset(t);
+        SetPart(logoPart, logoAlpha, logoOffset);
+        SetPart(logoLinePart, logoAlpha, logoOffset);
+        for (int i = 0; i < buttonParts.Length; i++) SetPart(buttonParts[i], TitleIntroRules.ButtonAlpha(i, t), TitleIntroRules.ButtonOffset(i, t));
+        float keyAlpha = TitleIntroRules.KeyGuideAlpha(t);
+        Vector2 keyOffset = TitleIntroRules.KeyGuideOffset(t);
+        SetPart(keyGuidePart, keyAlpha, keyOffset);
+        SetPart(versionPart, keyAlpha, keyOffset);
+    }
+
+    private static void SetPart(IntroPart part, float alpha, Vector2 offset)
+    {
+        if (part.Rect == null) return;
+        part.Group.alpha = alpha;
+        part.Rect.anchoredPosition = part.BasePosition + offset;
     }
 
     private void RemoveListeners()

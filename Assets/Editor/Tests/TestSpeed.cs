@@ -14,6 +14,7 @@ using UnityEngine.TestRunner;
 /// - 테스트의 마감 시간은 Deadline(곡 시간 초)로 정한다: 실제 초 = 곡 시간 ÷ 지금 배율, 최소 MinDeadlineSeconds.
 /// - 테스트 중 다른 창을 써도 인게임이 멈추지 않게 InGameScene.IgnoreFocusPauseForTests를 켠다 (창 포커스·앱 일시정지 자동 일시정지 끔).
 /// - 씬 이동이 곡 로딩 · 일반 로딩 오버레이를 건너뛰게 GameSceneManager.SkipLoadingOverlayForTests를 켠다 (곡 로딩 · 일반 로딩 테스트만 잠깐 끈다).
+/// - 결과 등장 연출 · 타이틀 입장 연출을 건너뛰게 ResultScene.SkipResultIntroForTests · TitleScene.SkipTitleIntroForTests를 켠다 (각 연출 테스트만 끈다).
 /// </summary>
 public static class TestSpeed
 {
@@ -71,6 +72,7 @@ public class TestSpeedRunCallback : ITestRunCallback
         InGameScene.IgnoreFocusPauseForTests = true;
         GameSceneManager.SkipLoadingOverlayForTests = true;
         ResultScene.SkipResultIntroForTests = true;
+        TitleScene.SkipTitleIntroForTests = true;
         EditorApplication.playModeStateChanged += OnPlayModeChanged;
         Debug.Log($"[TestSpeed] 테스트 실행 시작: 재생 배율 x{TestSpeed.PlaybackRate}, 음량 {TestSpeed.Volume} (원래 {originalVolume})");
     }
@@ -84,6 +86,7 @@ public class TestSpeedRunCallback : ITestRunCallback
         InGameScene.IgnoreFocusPauseForTests = false;
         GameSceneManager.SkipLoadingOverlayForTests = false;
         ResultScene.SkipResultIntroForTests = false;
+        TitleScene.SkipTitleIntroForTests = false;
         AudioListener.volume = originalVolume;
         Debug.Log($"[TestSpeed] 테스트 실행 끝: 재생 배율 x1.0, 음량 {originalVolume}으로 되돌림");
     }

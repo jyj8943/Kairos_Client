@@ -377,6 +377,45 @@ public static class GameConstants
     }
 
     /// <summary>
+    /// 타이틀 입장 연출 (11/30, 와이어프레임 22_Title_Intro). 시각은 타이틀 BGM 재생 위치(초) 기준이고 박자로 계산한다 (TitleIntroRules).
+    /// 마디 시작 = FirstBeat + 4 × 60/Bpm × (마디 − 1), 반 박 = 30/Bpm.
+    /// </summary>
+    public static class TitleIntro
+    {
+        /// <summary>Title_Theme 템포 (BPM)</summary>
+        public const float Bpm = 122.5f;
+        /// <summary>1마디 첫 박 (BGM 위치, 초)</summary>
+        public const float FirstBeat = 0.86f;
+        /// <summary>한 마디 박 수</summary>
+        public const int BeatsPerBar = 4;
+
+        /// <summary>로고가 나타나는 마디</summary>
+        public const int LogoBar = 2;
+        /// <summary>메뉴 버튼이 나타나기 시작하는 마디 (버튼마다 반 박씩 늦게)</summary>
+        public const int MenuBar = 3;
+        /// <summary>키 안내 · 버전 표시: 메뉴 마디 시작 + 반 박 × 이 값</summary>
+        public const int KeyGuideHalfBeats = 4;
+
+        /// <summary>검정 → 배경 페이드 인 (초)</summary>
+        public const float BackgroundFadeSeconds = 0.8f;
+        /// <summary>배경 처음 크기 (로고 마디까지 1.0으로 줄어든다, OutCubic)</summary>
+        public const float BackgroundStartScale = 1.04f;
+
+        /// <summary>로고 + 밑줄: 길이 (초) · 아래에서 올라오는 거리 (px)</summary>
+        public const float LogoSeconds = 0.55f;
+        public const float LogoRise = 14f;
+
+        /// <summary>메뉴 버튼: 길이 (초) · 왼쪽에서 오는 거리 · 아래에서 오는 거리 (px)</summary>
+        public const float ButtonSeconds = 0.35f;
+        public const float ButtonFromLeft = 30f;
+        public const float ButtonRise = 24f;
+
+        /// <summary>키 안내 줄 + 버전 표시: 길이 (초) · 아래에서 오는 거리 (px)</summary>
+        public const float KeyGuideSeconds = 0.35f;
+        public const float KeyGuideRise = 24f;
+    }
+
+    /// <summary>
     /// 선택 강조 (UISelectHighlight) 색. 선택된 버튼: 하늘색 반투명 바탕 + 왼쪽 포인트색 막대 + 흰 Bold 한글 + 포인트색 영문.
     /// 선택 안 된 버튼: 바탕·막대 없이 흐린 흰 글자만.
     /// </summary>

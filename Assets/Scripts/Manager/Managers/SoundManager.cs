@@ -296,6 +296,12 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     public int BgmActiveIndex => bgm.ActiveIndex;
     public bool IsBgmCrossfading => bgm.IsCrossfading;
 
+    /// <summary>
+    /// 지금 BGM의 재생 위치 (초) = 지금 소스(BgmActiveIndex)의 timeSamples / frequency. BGM이 없거나 소스가 소리를 내지 않으면(시작 직후 포함) 0.
+    /// 반복 크로스페이드 중에도 지금 소스 기준이다 (타이틀 입장 연출의 시계).
+    /// </summary>
+    public double BgmPosition => bgm.IsActive ? SourcePosition(BgmSource(bgm.ActiveIndex)) : 0;
+
     /// <summary>BGM 소스 수 (확인용)</summary>
     public int BgmSourceCount => bgmSources != null ? bgmSources.Length : 0;
 

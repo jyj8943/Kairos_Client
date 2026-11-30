@@ -124,6 +124,10 @@ public class UITheme : ScriptableObject
     [Tooltip("카운트다운 숫자 빛 (하늘색, 알파 = 빛 세기, TMP Underlay)")]
     public Color countdownGlow = new Color(0x3E / 255f, 0x9B / 255f, 0xE0 / 255f, 0.6f);
 
+    [Header("타이틀 입장 연출 (11/30, Canvas_Title)")]
+    [Tooltip("맨 앞 검정 덮개 Img_IntroBlack (알파는 연출이 CanvasGroup으로 1 → 0)")]
+    public Color titleIntroBlack = Color.black;
+
     [Header("암전 로딩 (기획서 3-10 「암전 로딩」, Canvas_FadeLoading. 인게임 → 결과)")]
     [Tooltip("검은 덮개 Img_Fade (알파는 연출이 0 ~ 1로 곱한다)")]
     public Color fadeColor = Color.black;

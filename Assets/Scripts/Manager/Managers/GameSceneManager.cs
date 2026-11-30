@@ -526,6 +526,15 @@ public class GameSceneManager : MonoSingleton<GameSceneManager>, IGameModule
     }
 
     /// <summary>
+    /// 첫 씬(게임을 켜며 Unity가 바로 여는 빌드 첫 씬)에 넘길 데이터를 둔다. Bootstrapper가 매니저 Init 뒤 한 번만 부른다
+    /// (첫 씬은 Load를 거치지 않으므로). 첫 씬 Init이 TakeSceneData로 꺼낸다.
+    /// </summary>
+    public void SetFirstSceneData(object data)
+    {
+        sceneData = data;
+    }
+
+    /// <summary>
     /// 이전 씬이 넘긴 데이터를 꺼내고 비운다. 다음 씬 Init에서 한 번만 꺼내 쓴다.
     /// </summary>
     /// <returns>데이터가 없거나 타입이 다르면 null</returns>
