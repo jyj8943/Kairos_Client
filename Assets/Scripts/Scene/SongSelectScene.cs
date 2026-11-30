@@ -34,6 +34,8 @@ public class SongSelectScene : SceneBase
     /// </summary>
     protected override void OnEnter()
     {
+        // 곡 선택에는 BGM이 없다. 보통은 앞 씬 OnExit에서 이미 멈춰 있다 (안전장치)
+        GameManager.Sound.StopBgm(0f);
         if (canvas == null) return;
         canvas.EnableInput();
         canvas.StartPreview();

@@ -17,6 +17,11 @@ using UnityEngine;
 /// - 재생 배율(PlaybackRate, 기본 1.0): 에디터 테스트를 빠르게 돌릴 때만 바꾼다 (SetPlaybackRateForTests, Unity 에디터 전용).
 ///   노래 pitch, 곡 시간(MusicClock), 곡 시간 ↔ DSP 시각, 입력 시각 → 곡 시간이 모두 같은 배율을 따른다. 키음·효과음 pitch는 바꾸지 않는다.
 ///   게임 코드·설정 창에서는 바꾸지 않는다. 1.0이면 배율이 없던 때와 동작·숫자가 같다.
+/// - BGM (11/30, 타이틀 · 결과): 노래 · 미리 듣기와 따로 BGM 전용 AudioSource 두 개(bgmSources)를 쓴다 (PlayBgm · StopBgm, 시간표 BgmSequencer).
+///   곡 끝 GameConstants.Bgm.LoopCrossfadeSeconds 전에 다른 소스로 처음부터 재생해 등전력으로 섞어 반복한다 (끝 페이드아웃 때문에 조용해지지 않게).
+///   음량 = 메인 × 음악 × GameConstants.Bgm.Volume × BGM 페이드 × 크로스페이드 계수 (ApplyVolumes에 포함, 설정 창 음악 음량이 바로 반영).
+///   MusicFadeMultiplier는 곱하지 않는다: 암전 로딩은 인게임 → 결과 · 재시작에만 쓰이고, 타이틀 · 결과를 떠날 때는 씬 OnExit의 StopBgm(FadeOut)으로 줄인다.
+///   시간은 unscaled이고 곡 시간(SongTime) · DSP 예약 · 재생 배율과 상관없다. 위치는 timeSamples / frequency로 잰다. Init에서 두 곡을 미리 불러오고 StopBgm(0)한다.
 /// </summary>
 [DefaultExecutionOrder(-100)]
 public class SoundManager : MonoSingleton<SoundManager>, IGameModule
@@ -30,6 +35,8 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     [SerializeField] private AudioSource[] sfxSources;
     [Tooltip("DSP 시각에 예약하는 효과음용 (메트로놈 등). 소스 하나에 예약 하나씩, 돌아가며 쓴다")]
     [SerializeField] private AudioSource[] scheduledSfxSources;
+    [Tooltip("BGM용 두 개 (타이틀 · 결과). 반복할 때 번갈아 쓰며 크로스페이드한다 (playOnAwake·loop 끔, 2D)")]
+    [SerializeField] private AudioSource[] bgmSources;
 
     [Header("음량 (0~1)")]
     [Range(0f, 1f)] [SerializeField] private float masterVolume = 1f;
@@ -241,6 +248,7 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
             Debug.LogWarning("[SoundManager] scheduledSfxSources가 없어 효과음을 예약할 수 없습니다.", this);
 
         LoadUiSfx();
+        InitBgm();
 
         nextSfxIndex = 0;
         nextScheduledSfxIndex = 0;
@@ -263,6 +271,135 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     {
         clock.Tick(AudioSettings.dspTime, Time.realtimeSinceStartupAsDouble);
         if (preview.IsActive) ApplyPreview(preview.Tick(Time.unscaledDeltaTime));
+        if (bgm.IsActive)
+        {
+            AudioSource active = BgmSource(bgm.ActiveIndex);
+            ApplyBgm(bgm.Tick(Time.unscaledDeltaTime, SourcePosition(active), active != null && active.isPlaying));
+        }
+    }
+
+    // ───── BGM ─────
+
+    private readonly BgmSequencer bgm = new BgmSequencer();
+    private AudioClip titleBgmClip;
+    private AudioClip resultBgmClip;
+
+    /// <summary>미리 불러온 타이틀 · 결과 BGM</summary>
+    public AudioClip TitleBgmClip => titleBgmClip;
+    public AudioClip ResultBgmClip => resultBgmClip;
+
+    /// <summary>지금 BGM (멈췄으면 null) · 재생 중이거나 줄이는 중이면 true · 페이드 계수 · 반복 횟수 · 지금 소스 번호 · 크로스페이드 중 (확인용)</summary>
+    public AudioClip BgmClip => bgm.Clip;
+    public bool IsBgmPlaying => bgm.IsActive;
+    public float BgmFade => bgm.Fade;
+    public int BgmLoopCount => bgm.LoopCount;
+    public int BgmActiveIndex => bgm.ActiveIndex;
+    public bool IsBgmCrossfading => bgm.IsCrossfading;
+
+    /// <summary>BGM 소스 수 (확인용)</summary>
+    public int BgmSourceCount => bgmSources != null ? bgmSources.Length : 0;
+
+    /// <summary>BGM 소스 i의 실제 음량 · 소리를 내는 중인지 · 재생 위치(초, timeSamples 기준, 소리를 내지 않으면 0) (확인용)</summary>
+    public float BgmSourceVolume(int index) => BgmSource(index) != null ? BgmSource(index).volume : 0f;
+    public bool IsBgmSourcePlaying(int index) => BgmSource(index) != null && BgmSource(index).isPlaying;
+    public double BgmSourcePosition(int index) => SourcePosition(BgmSource(index));
+
+    /// <summary>BGM 소스 i (확인용, 없으면 null). 테스트가 반복 이음매를 보려고 위치를 옮길 때도 쓴다</summary>
+    public AudioSource BgmSource(int index) => bgmSources != null && index >= 0 && index < bgmSources.Length ? bgmSources[index] : null;
+
+    /// <summary>
+    /// BGM을 재생한다. 다른 곡이거나 쉬는 중이면 처음부터 fadeIn초 동안 키우고, 같은 곡이 재생 중이면 그대로 둔다 (줄이는 중이었으면 그 자리에서 다시 키운다).
+    /// </summary>
+    public void PlayBgm(AudioClip clip, float fadeIn)
+    {
+        if (clip == null || bgmSources == null || bgmSources.Length < 2) return;
+        ApplyBgm(bgm.Play(clip, clip.length, fadeIn));
+    }
+
+    /// <summary>BGM을 fadeOut초 동안 줄인 뒤 멈춘다 (0 이하면 바로).</summary>
+    public void StopBgm(float fadeOut)
+    {
+        ApplyBgm(bgm.Stop(fadeOut));
+    }
+
+    /// <summary>BGM 소스 설정을 맞추고 두 곡을 미리 불러온 뒤 멈춘다 (Init)</summary>
+    private void InitBgm()
+    {
+        if (bgmSources == null || bgmSources.Length < 2)
+            Debug.LogWarning("[SoundManager] bgmSources가 두 개가 아니라 BGM을 재생할 수 없습니다.", this);
+        else
+        {
+            foreach (AudioSource source in bgmSources)
+            {
+                if (source == null) continue;
+                source.playOnAwake = false;
+                source.loop = false;
+            }
+        }
+
+        titleBgmClip = Resources.Load<AudioClip>(GameConstants.Bgm.TitlePath);
+        resultBgmClip = Resources.Load<AudioClip>(GameConstants.Bgm.ResultPath);
+        if (titleBgmClip == null) Debug.LogWarning($"[SoundManager] 타이틀 BGM을 찾지 못했습니다: {GameConstants.Bgm.TitlePath}", this);
+        if (resultBgmClip == null) Debug.LogWarning($"[SoundManager] 결과 BGM을 찾지 못했습니다: {GameConstants.Bgm.ResultPath}", this);
+        StopBgm(0f);
+    }
+
+    /// <summary>시간표의 명령을 BGM 소스에 적용하고 음량을 맞춘다</summary>
+    private void ApplyBgm(BgmCommand command)
+    {
+        if (bgmSources == null) return;
+        AudioSource active = BgmSource(bgm.ActiveIndex);
+        switch (command)
+        {
+            case BgmCommand.Restart:
+                foreach (AudioSource source in bgmSources) StopSource(source);
+                StartSource(active);
+                break;
+            case BgmCommand.StartLoop:
+                StartSource(active);
+                break;
+            case BgmCommand.StopInactive:
+                StopSource(BgmSource(1 - bgm.ActiveIndex));
+                break;
+            case BgmCommand.StopAll:
+                foreach (AudioSource source in bgmSources) StopSource(source);
+                break;
+        }
+        ApplyBgmVolume();
+    }
+
+    private void StartSource(AudioSource source)
+    {
+        if (source == null) return;
+        source.Stop();
+        source.clip = bgm.Clip;
+        source.timeSamples = 0;
+        source.volume = 0f; // 다음 줄 ApplyBgmVolume이 맞춘다 (첫 샘플이 이전 음량으로 나가지 않게)
+        source.Play();
+    }
+
+    private static void StopSource(AudioSource source)
+    {
+        if (source == null) return;
+        source.Stop();
+        source.clip = null;
+    }
+
+    private void ApplyBgmVolume()
+    {
+        if (bgmSources == null) return;
+        for (int i = 0; i < bgmSources.Length; i++)
+        {
+            if (bgmSources[i] != null)
+                bgmSources[i].volume = BgmLoopRules.SourceVolume(masterVolume, musicVolume, GameConstants.Bgm.Volume, 1f, bgm.GetSourceGain(i));
+        }
+    }
+
+    private static double SourcePosition(AudioSource source)
+    {
+        return source != null && source.clip != null && source.isPlaying
+            ? (double)source.timeSamples / source.clip.frequency
+            : 0;
     }
 
     // ───── 곡 미리 듣기 ─────
@@ -659,6 +796,7 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     {
         if (musicSource != null) musicSource.volume = masterVolume * musicVolume * musicFadeMultiplier;
         ApplyPreviewVolume();
+        ApplyBgmVolume();
 
         if (sfxSources != null)
         {

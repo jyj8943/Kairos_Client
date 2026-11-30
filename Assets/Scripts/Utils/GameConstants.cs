@@ -1146,6 +1146,33 @@ public static class GameConstants
         public const string SongSelectStartSfxPath = "Sound/SFX/SongSelect_Start";
     }
 
+    /// <summary>타이틀 · 결과 BGM (11/30, SoundManager.PlayBgm · StopBgm, 시간표 BgmSequencer)</summary>
+    public static class Bgm
+    {
+        /// <summary>타이틀 BGM (Resources 기준 경로, 확장자 없음)</summary>
+        public const string TitlePath = "Sound/BGM/Title_Theme";
+
+        /// <summary>결과 BGM (Resources 기준 경로, 확장자 없음)</summary>
+        public const string ResultPath = "Sound/BGM/Result_Theme";
+
+        /// <summary>씬에 들어올 때 페이드 인 (초, unscaled). 결과 BGM 첫 소리가 커서 "툭" 하지 않게 0부터 키운다</summary>
+        public const float FadeIn = 0.3f;
+
+        /// <summary>씬을 떠날 때(OnExit, 로딩 화면이 다 덮은 뒤) 페이드 아웃 (초, unscaled). 다음 씬을 불러오는 동안 끝난다</summary>
+        public const float FadeOut = 0.5f;
+
+        /// <summary>
+        /// 반복 크로스페이드 (초). 곡 끝 이만큼 전에 다른 소스로 처음부터 재생하고 등전력으로 섞는다
+        /// (두 곡 모두 끝 약 0.6초가 페이드아웃이라 그대로 반복하면 잠깐 조용해진다)
+        /// </summary>
+        public const float LoopCrossfadeSeconds = 2.0f;
+
+        /// <summary>
+        /// BGM만 낮추는 음량 (메인 × 음악 위에 곱한다). 결과 BGM(가장 큰 0.4초 RMS 약 −14dBFS)이 랭크 도장 소리(약 −18dBFS)보다 4dB쯤 커서 −4.4dB
+        /// </summary>
+        public const float Volume = 0.6f;
+    }
+
     public static class SongSelect
     {
         /// <summary>

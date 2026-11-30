@@ -29,6 +29,16 @@ public class TitleScene : SceneBase
     protected override void OnEnter()
     {
         Debug.Log("[TitleScene] OnEnter");
+        // 타이틀 BGM (같은 곡이 이미 재생 중이면 그대로 이어진다)
+        GameManager.Sound.PlayBgm(GameManager.Sound.TitleBgmClip, GameConstants.Bgm.FadeIn);
+    }
+
+    /// <summary>
+    /// 씬을 떠날 때(로딩 화면이 다 덮은 뒤) 타이틀 BGM을 줄인다. 다음 씬을 불러오는 동안 끝난다.
+    /// </summary>
+    public override void OnExit()
+    {
+        GameManager.Sound.StopBgm(GameConstants.Bgm.FadeOut);
     }
 
     /// <summary>

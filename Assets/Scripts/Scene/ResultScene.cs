@@ -107,6 +107,8 @@ public class ResultScene : SceneBase
     /// </summary>
     protected override void OnEnter()
     {
+        // 결과 BGM: 첫 소리가 커서 0부터 페이드 인 (결과 준비가 안 됐어도 화면에 머무는 동안 흐른다)
+        GameManager.Sound.PlayBgm(GameManager.Sound.ResultBgmClip, GameConstants.Bgm.FadeIn);
         if (!isReady) return;
         PlayEnterAnimation();
         canvas.EnableInput();
@@ -154,6 +156,7 @@ public class ResultScene : SceneBase
     public override void OnExit()
     {
         if (canvas != null) canvas.DisableInput();
+        GameManager.Sound.StopBgm(GameConstants.Bgm.FadeOut);
     }
 
     /// <summary>
