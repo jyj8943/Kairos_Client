@@ -380,6 +380,58 @@ public static class GameConstants
     }
 
     /// <summary>
+    /// 크레딧 (와이어프레임 23_Popup_Credits, 12/1). 팝업(Popup_Credits) · zip 안 README.txt(tools/README_template.txt) · 스토어 소개문이 같은 문구를 쓴다.
+    /// - 넥슨 서체 안내 원문(NexonNotice)은 라이선스 조건이라 줄이지 않는다. README_template.txt와 내용이 같은지 CreditsTests가 비교한다.
+    /// - 곡 이름 줄은 곡 목록(SongDatabase) 순서의 곡 제목 + 타이틀 · 결과 테마곡(TitleThemeName · ResultThemeName)으로 만든다 (CreditsRules).
+    /// - 효과음(Pixabay)은 표기 의무가 없고 길어져서 넣지 않는다.
+    /// </summary>
+    public static class Credits
+    {
+        public const string Title = "크레딧";
+        public const string TitleEn = "CREDITS";
+
+        /// <summary>게임 이름 · 개발 줄 (README: "KAIROS — 개발 JYJStudio")</summary>
+        public const string GameName = "KAIROS";
+        public const string DeveloperLabel = "개발";
+        public const string DeveloperName = "JYJStudio";
+
+        /// <summary>구역 제목 (한글 + 영문 작은 글씨)</summary>
+        public const string FontsHeading = "서체";
+        public const string FontsHeadingEn = "FONTS";
+        public const string MusicHeading = "음악";
+        public const string MusicHeadingEn = "MUSIC";
+
+        /// <summary>서체 이름 (README: "서체: 넥슨 Lv.2 고딕, 넥슨 카트 고딕")</summary>
+        public static readonly string[] FontNames = { "넥슨 Lv.2 고딕", "넥슨 카트 고딕" };
+
+        /// <summary>넥슨 서체 저작권 안내 원문 (줄이지 않는다, 줄바꿈은 \n). README_template.txt와 같아야 한다</summary>
+        public const string NexonNotice =
+            "넥슨 서체의 지적 재산권을 포함한 모든 권리는 넥슨코리아에 있습니다.\n" +
+            "넥슨 서체는 개인 및 기업 사용자를 포함한 모든 사용자에게 무료로 제공되며 자유롭게 사용 및 배포하실 수 있습니다. (상업적인 용도로 사용 가능) 단, 임의로 폰트 파일을 수정 편집하여 재배포할 수 없습니다.\n" +
+            "글꼴 자체를 유료로 판매하는 것은 금지되며, 서체의 본 저작권 안내를 포함해서 다른 소프트웨어와 번들하거나 임베디드 폰트로 사용하실 수 있습니다.";
+
+        /// <summary>곡 목록에 없는 타이틀 · 결과 화면 BGM 이름 (곡 이름 줄 끝에 붙는다)</summary>
+        public const string TitleThemeName = "Kairos Title Theme";
+        public const string ResultThemeName = "Kairos Result Theme";
+
+        /// <summary>음원 출처</summary>
+        public const string MusicSource = "Suno AI로 제작 (Suno Pro 구독 중 생성 · 상업적 이용 권한)";
+
+        /// <summary>팝업 안 이름 구분자 (서체 · 곡 이름 사이)</summary>
+        public const string PopupSeparator = " · ";
+        /// <summary>README · 스토어 소개문 이름 구분자</summary>
+        public const string TextSeparator = ", ";
+        /// <summary>팝업 개발 줄 이름 사이 (와이어프레임 "개발  JYJStudio")</summary>
+        public const string PopupLabelGap = "  ";
+
+        /// <summary>팝업 곡 이름 한 줄에 넣는 곡 수 (넘치면 다음 줄, 테마곡은 늘 마지막 줄). 곡이 늘어 한 줄이 칸보다 길면 TMP가 줄을 바꾼다</summary>
+        public const int PopupSongsPerLine = 3;
+
+        /// <summary>팝업 본문을 ↑↓로 굴릴 때 한 번에 움직이는 양 (px, 본문이 상자보다 길 때만)</summary>
+        public const float ScrollStep = 60f;
+    }
+
+    /// <summary>
     /// 타이틀 입장 연출 (11/30, 와이어프레임 22_Title_Intro). 시각은 타이틀 BGM 재생 위치(초) 기준이고 박자로 계산한다 (TitleIntroRules).
     /// 마디 시작 = FirstBeat + 4 × 60/Bpm × (마디 − 1), 반 박 = 30/Bpm.
     /// </summary>
@@ -662,6 +714,9 @@ public static class GameConstants
         public const string SettingsValue = "값 조절";
         public const string SettingsTab = "탭 전환";
         public const string SettingsClose = "닫기 (자동 저장)";
+
+        /// <summary>크레딧 팝업 키 안내 (ESC 닫기)</summary>
+        public const string CreditsClose = "닫기";
         public const string TabKeyFallback = "Tab";
 
         /// <summary>이름을 바꾸는 항목의 ID (KeyGuideBar.SetLabel)</summary>
@@ -704,6 +759,11 @@ public static class GameConstants
         public const string MeasureOffsetLabel = "오프셋 측정하기";
         public const string MeasureOffsetRowLabel = "오프셋 측정";
         public const string MeasureOffsetDescription = "박자에 맞춰 키를 눌러 평균 오차 표시";
+
+        /// <summary>게임 탭 크레딧 줄 (오프셋 측정 줄 아래, 와이어프레임 23_Popup_Credits)</summary>
+        public const string CreditsRowLabel = "크레딧";
+        public const string CreditsDescription = "게임에 사용한 서체 · 음원 출처";
+        public const string CreditsButtonLabel = "크레딧 보기";
 
         public const string ResolutionLabel = "해상도";
         public const string WindowModeLabel = "창 모드";

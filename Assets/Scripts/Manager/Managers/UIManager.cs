@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// UI 화면 등록, 팝업 스택, ESC 처리를 맡는 전역 매니저. Managers_DontDestroy 프리팹의 "UIManager"에 붙인다.
-/// - 오버레이 Canvas(Canvas_Overlay)를 가진다. 공용 팝업(Popup_Confirm, Popup_Settings)은 여기 두고 Init에서 등록한다.
+/// - 오버레이 Canvas(Canvas_Overlay)를 가진다. 공용 팝업(Popup_Confirm, Popup_Settings, Popup_Credits)은 여기 두고 Init에서 등록한다.
 /// - 씬 Canvas는 SceneBase가 Init 전에 Register하고, 씬을 떠날 때 Unregister한다. 화면은 타입으로 찾는다 (Get&lt;T&gt;).
 /// - ESC(UI/Cancel)는 여기서만 받는다. 처리 순서 (앞 단계에서 처리하면 뒤로 넘기지 않는다):
 ///   1. 씬 로딩 중이면 무시 2. 열린 TMP_Dropdown이 있으면 무시 3. 포커스된 TMP_InputField가 있으면 입력만 끝낸다
@@ -117,6 +117,10 @@ public class UIManager : MonoSingleton<UIManager>, IGameModule
         Popup_Settings settings = Get<Popup_Settings>();
         if (settings != null) settings.Init();
         else Debug.LogError($"{LogPrefix} Popup_Settings가 오버레이 Canvas 아래에 없습니다.", this);
+
+        Popup_Credits credits = Get<Popup_Credits>();
+        if (credits != null) credits.Init();
+        else Debug.LogError($"{LogPrefix} Popup_Credits가 오버레이 Canvas 아래에 없습니다.", this);
 
         EnableCancel();
     }
@@ -291,6 +295,26 @@ public class UIManager : MonoSingleton<UIManager>, IGameModule
         if (popup == null)
         {
             Debug.LogError($"{LogPrefix} Popup_Settings가 없어 설정 창을 열 수 없습니다.", this);
+            return false;
+        }
+        if (popup.IsOpen) return false;
+
+        popup.Show();
+        return true;
+    }
+
+    // ───── 크레딧 ─────
+
+    /// <summary>
+    /// 공용 크레딧 팝업을 연다 (설정 창 게임 탭의 Btn_Credits). 설정 창 위에 한 겹 더 뜨고, 닫으면 설정 창의 이전 선택으로 돌아간다.
+    /// </summary>
+    /// <returns>열었으면 true. 크레딧 팝업이 없거나 이미 열려 있으면 false</returns>
+    public bool OpenCredits()
+    {
+        Popup_Credits popup = Get<Popup_Credits>();
+        if (popup == null)
+        {
+            Debug.LogError($"{LogPrefix} Popup_Credits가 없어 크레딧을 열 수 없습니다.", this);
             return false;
         }
         if (popup.IsOpen) return false;

@@ -77,6 +77,8 @@ CLAUDE.md
 /[Tt]ools/*
 # One-click build script is shared (no PC-specific paths, defaults can be overridden)
 !/[Tt]ools/build_unity.bat
+# README.txt template copied next to Kairos.exe by build_unity.bat
+!/[Tt]ools/README_template.txt
 
 # Claude output files (analysis results, test audio, etc.)
 /Claude outputs/

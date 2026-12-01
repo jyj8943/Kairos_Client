@@ -17,6 +17,7 @@ using UnityEngine.UI;
 ///   창 모드에서는 모니터보다 큰 해상도를 목록에서 뺀다. 에디터 Game 뷰에서는 SetResolution이 적용되지 않아 로그만 남는다 (실제 확인은 빌드).
 /// - 게임 탭: 판정 오프셋 줄은 GameManager.Settings.OffsetMs를 읽고 쓴다 (열 때 그 값으로 다시 맞춘다). 인게임은 판이 시작될 때 한 번 읽는다.
 ///   TODO(설정 기능): 오프셋 측정 (4주차).
+///   맨 아래 크레딧 줄(Btn_Credits "크레딧 보기")은 설정 창 위에 크레딧 팝업(Popup_Credits)을 연다 (12/1, 와이어프레임 23_Popup_Credits). ↑↓ 순서: 판정 오프셋 → 오프셋 측정 → 크레딧.
 /// - 보여주는 값은 SettingsViewState(임시)에 모아 둔다.
 /// - 저장: 닫을 때(닫기 버튼·ESC) GameManager.PlayerData.Save()가 지금 음량·오프셋·화면을 PlayerData.json에 쓴다 (안내 문구의 "자동 저장").
 ///   불러오기는 PlayerDataManager.Init이 게임 시작 때 SoundManager·SettingsManager·Screen에 적용하고, 이 창은 열 때 그 값을 읽는다.
@@ -98,6 +99,11 @@ public class Popup_Settings : UIPopup
     [Tooltip("오프셋 측정 줄 이름 · 설명 (Img_RowMeasure/Txt_MeasureTitle · Txt_MeasureDescription)")]
     [SerializeField] private TMP_Text measureTitleText;
     [SerializeField] private TMP_Text measureDescriptionText;
+    [Tooltip("크레딧 줄 (Img_RowCredits, 오프셋 측정 줄 복제): 이름 · 설명 · Btn_Credits(크레딧 팝업 열기) · 라벨 Txt_Credits")]
+    [SerializeField] private TMP_Text creditsTitleText;
+    [SerializeField] private TMP_Text creditsDescriptionText;
+    [SerializeField] private Button creditsButton;
+    [SerializeField] private TMP_Text creditsText;
 
     [Header("화면 탭")]
     [SerializeField] private TMP_Text resolutionLabel;
@@ -175,6 +181,9 @@ public class Popup_Settings : UIPopup
             tabKeyText.text = KeyGuideBar.GetKeyText(nextTabAction != null ? nextTabAction.action : null, GameConstants.KeyGuide.TabKeyFallback);
         if (measureTitleText != null) measureTitleText.text = GameConstants.Settings.MeasureOffsetRowLabel;
         if (measureDescriptionText != null) measureDescriptionText.text = GameConstants.Settings.MeasureOffsetDescription;
+        if (creditsTitleText != null) creditsTitleText.text = GameConstants.Settings.CreditsRowLabel;
+        if (creditsDescriptionText != null) creditsDescriptionText.text = GameConstants.Settings.CreditsDescription;
+        if (creditsText != null) creditsText.text = GameConstants.Settings.CreditsButtonLabel;
         InitKeyGuide();
         ApplyDropdownTone(resolutionDropdown);
         ApplyDropdownTone(windowModeDropdown);
@@ -210,6 +219,8 @@ public class Popup_Settings : UIPopup
         offsetDownButton.onClick.AddListener(OnClickOffsetDown);
         offsetUpButton.onClick.AddListener(OnClickOffsetUp);
         measureOffsetButton.onClick.AddListener(OnClickMeasureOffset);
+        if (creditsButton != null) creditsButton.onClick.AddListener(OnClickCredits);
+        else Debug.LogWarning("[Popup_Settings] creditsButton(Btn_Credits)이 연결되지 않았습니다.", this);
         AddVolumeStepListeners();
 
         if (offsetStepper == null) offsetStepper = offsetRow.GetComponent<UINavigateStepper>();
@@ -459,7 +470,10 @@ public class Popup_Settings : UIPopup
         switch (tab)
         {
             case SettingsTab.Sound: return new List<Selectable> { masterVolumeSlider, musicVolumeSlider, sfxVolumeSlider };
-            case SettingsTab.Game: return new List<Selectable> { offsetRow, measureOffsetButton };
+            case SettingsTab.Game:
+                List<Selectable> game = new List<Selectable> { offsetRow, measureOffsetButton };
+                if (creditsButton != null) game.Add(creditsButton);
+                return game;
             default: return new List<Selectable> { resolutionDropdown, windowModeDropdown };
         }
     }
@@ -568,6 +582,16 @@ public class Popup_Settings : UIPopup
     {
         Debug.Log("[Popup_Settings] 오프셋 측정하기 (아직 기능 없음)", this);
     }
+
+    /// <summary>크레딧 보기 (Enter · 클릭): 설정 창 위에 크레딧 팝업을 연다. 클릭 소리는 버튼의 UIButtonSound, 닫으면 선택이 이 버튼으로 돌아온다</summary>
+    private void OnClickCredits()
+    {
+        if (!IsOpen || !UIManager.HasInstance || GameManager.UI.TopPopup != this) return;
+        GameManager.UI.OpenCredits();
+    }
+
+    /// <summary>크레딧 보기 버튼 (확인용)</summary>
+    public Button CreditsButton => creditsButton;
 
     /// <summary>해상도 드롭다운 → 고른 해상도를 지금 창 모드로 바로 적용한다</summary>
     private void OnResolutionChanged(int index)
@@ -773,6 +797,7 @@ public class Popup_Settings : UIPopup
         if (offsetDownButton != null) offsetDownButton.onClick.RemoveListener(OnClickOffsetDown);
         if (offsetUpButton != null) offsetUpButton.onClick.RemoveListener(OnClickOffsetUp);
         if (measureOffsetButton != null) measureOffsetButton.onClick.RemoveListener(OnClickMeasureOffset);
+        if (creditsButton != null) creditsButton.onClick.RemoveListener(OnClickCredits);
         if (resolutionDropdown != null) resolutionDropdown.onValueChanged.RemoveListener(OnResolutionChanged);
         if (windowModeDropdown != null) windowModeDropdown.onValueChanged.RemoveListener(OnWindowModeChanged);
         if (offsetStepper != null) offsetStepper.Stepped -= StepOffset;
