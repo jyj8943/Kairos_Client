@@ -374,6 +374,9 @@ public static class GameConstants
 
         /// <summary>메뉴 영문 글자 간격 (TMP Character Spacing)</summary>
         public const float MenuEnCharacterSpacing = 20f;
+
+        /// <summary>오른쪽 아래 버전 표시 형식 ({0} = Application.version, Player Settings의 Version). 씬에는 버전 숫자를 적지 않는다</summary>
+        public const string VersionFormat = "v{0}";
     }
 
     /// <summary>

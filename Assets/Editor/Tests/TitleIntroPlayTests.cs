@@ -17,6 +17,7 @@ using UnityEngine.TestTools;
 /// - T2 입력 막힘: 연출 중 ↓ · Enter · ESC → 건너뛰기만 (선택 그대로 · 씬 이동 없음 · 종료 팝업 없음) → 다음 Enter에 곡 선택으로
 /// - T3 건너뛰기: 3초쯤 아무 키 → 그 프레임에 끝 상태 (요소 값 = 처음 값) · BGM은 계속 흐름
 /// - T4 두 번째 입장: 곡 선택에 갔다가 돌아오면 연출 없음 · 첫 프레임부터 끝 상태 · 바로 조작
+/// - 끝 상태마다 버전 글자 = GameConstants.Title.VersionFormat(Application.version), Application.version = Player Settings Version
 /// </summary>
 public class TitleIntroPlayTests
 {
@@ -247,6 +248,8 @@ public class TitleIntroPlayTests
         }
         Assert.AreEqual(1f, t.KeyGuideGroup.alpha, what + ": 키 안내");
         Assert.AreEqual(1f, t.VersionGroup.alpha, what + ": 버전");
+        Assert.AreEqual(string.Format(GameConstants.Title.VersionFormat, Application.version), t.VersionText, what + ": 버전 글자 = Application.version");
+        Assert.AreEqual(UnityEditor.PlayerSettings.bundleVersion, Application.version, what + ": Application.version = Player Settings Version");
         AssertPos(t.KeyGuideBasePosition, t.KeyGuideRect.anchoredPosition, what + ": 키 안내 위치");
     }
 
@@ -260,7 +263,7 @@ public class TitleIntroPlayTests
     {
         StringBuilder sb = new StringBuilder($"| {what} | 검정 {t.IntroBlackGroup.alpha:0.00} | 배경 {t.BackgroundScale.x:0.000} | 로고 a{t.LogoGroup.alpha:0.00} Δ{t.LogoRect.anchoredPosition - t.LogoBasePosition} |");
         for (int i = 0; i < TitleIntroRules.ButtonCount; i++) sb.Append($" 버튼{i} a{t.ButtonGroup(i).alpha:0.00} Δ{t.ButtonRect(i).anchoredPosition - t.ButtonBasePosition(i)} |");
-        sb.Append($" 키 안내 a{t.KeyGuideGroup.alpha:0.00} Δ{t.KeyGuideRect.anchoredPosition - t.KeyGuideBasePosition} | 버전 a{t.VersionGroup.alpha:0.00} |\n");
+        sb.Append($" 키 안내 a{t.KeyGuideGroup.alpha:0.00} Δ{t.KeyGuideRect.anchoredPosition - t.KeyGuideBasePosition} | 버전 a{t.VersionGroup.alpha:0.00} \"{t.VersionText}\" (Application.version {Application.version}) |\n");
         return sb.ToString();
     }
 

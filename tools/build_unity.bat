@@ -10,6 +10,10 @@ rem            %OUT_ROOT%\Kairos_v<version>_<yyyyMMdd>.zip
 rem  CLOSE the Unity Editor for this project first, or the build fails.
 rem  Scenes  : the scene list in Build Profiles (Build Settings).
 rem  Exit    : 0 = success, 1 = failure.
+rem  Version : the given version must equal Player Settings > Version
+rem            (bundleVersion in ProjectSettings.asset). If not, stop
+rem            before building. This script never changes the game
+rem            version: set it in Unity yourself, then build again.
 rem  CI      : when CI is defined (GitHub Actions sets CI=true), no pause.
 rem  Comments are in English on purpose: Korean text in .bat files
 rem  can break depending on the file encoding / console code page.
@@ -44,8 +48,18 @@ set "LOG=%OUT_ROOT%\%NAME%.log"
 set "ZIP=%OUT_ROOT%\%NAME%.zip"
 
 rem ---- 4) Checks and output folder ---------------------------------
-if not exist "%UNITY%" goto :err_engine
 if not exist "%PROJECT%\Assets" goto :err_project
+
+rem      Player Settings version (bundleVersion) must match VERSION.
+set "PS_FILE=%PROJECT%\ProjectSettings\ProjectSettings.asset"
+if not exist "%PS_FILE%" goto :err_ps_version
+set "PS_VERSION="
+for /f "tokens=1,* delims=: " %%A in ('findstr /r /c:"^ *bundleVersion:" "%PS_FILE%"') do set "PS_VERSION=%%B"
+if not defined PS_VERSION goto :err_ps_version
+if not "%PS_VERSION%"=="%VERSION%" goto :err_version_mismatch
+echo [OK] Version %VERSION% matches Player Settings.
+
+if not exist "%UNITY%" goto :err_engine
 if exist "%OUT%" goto :err_exists
 if exist "%ZIP%" goto :err_exists
 if not exist "%OUT_ROOT%" mkdir "%OUT_ROOT%"
@@ -82,6 +96,16 @@ goto :finish
 
 :err_version
 echo [ERROR] No version given. Usage: build_unity.bat 0.1.1
+goto :finish
+
+:err_ps_version
+echo [ERROR] Could not read bundleVersion from: %PS_FILE%
+goto :finish
+
+:err_version_mismatch
+echo [ERROR] Version mismatch: input %VERSION% / Player Settings %PS_VERSION%
+echo         Set Player Settings ^> Version to %VERSION% in Unity
+echo         (or pass %PS_VERSION%), then build again. Nothing was built.
 goto :finish
 
 :err_date

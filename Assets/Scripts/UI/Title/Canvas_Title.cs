@@ -51,7 +51,7 @@ public class Canvas_Title : UIBase
     [SerializeField] private RectTransform logoLine;
     [Tooltip("맨 앞 검정 덮개 (Img_IntroBlack, 색은 UITheme.titleIntroBlack · 레이캐스트 끔). 평소에는 알파 0")]
     [SerializeField] private Image introBlack;
-    [Tooltip("버전 표시 (Txt_Version). 키 안내 줄과 같이 나타난다")]
+    [Tooltip("버전 표시 (Txt_Version). 키 안내 줄과 같이 나타난다. 글자는 Init에서 Application.version으로 채운다 (GameConstants.Title.VersionFormat)")]
     [SerializeField] private RectTransform versionRect;
 
     private bool isLeaving;
@@ -70,6 +70,7 @@ public class Canvas_Title : UIBase
         quitButton.onClick.AddListener(OnClickQuit);
         InitKeyGuide();
         InitMenuTexts();
+        InitVersionText();
         SyncHighlights();
         InitIntroParts();
     }
@@ -82,6 +83,31 @@ public class Canvas_Title : UIBase
         SetEnText(editorEnText, GameConstants.Title.EditorEn);
         SetEnText(settingsEnText, GameConstants.Title.SettingsEn);
         SetEnText(quitEnText, GameConstants.Title.QuitEn);
+    }
+
+    /// <summary>
+    /// 버전 표시(Txt_Version) 글자를 Player Settings의 Version(Application.version)으로 채운다 (GameConstants.Title.VersionFormat).
+    /// 씬에는 버전 숫자를 적지 않는다. 입장 연출의 알파 · 위치는 versionRect(CanvasGroup)가 그대로 맡는다.
+    /// </summary>
+    private void InitVersionText()
+    {
+        TMP_Text text = versionRect != null ? versionRect.GetComponent<TMP_Text>() : null;
+        if (text == null)
+        {
+            Debug.LogWarning("[Canvas_Title] 버전 표시(Txt_Version)의 TMP_Text를 찾지 못했습니다.", this);
+            return;
+        }
+        text.text = string.Format(GameConstants.Title.VersionFormat, Application.version);
+    }
+
+    /// <summary>버전 표시 글자 (확인용, 없으면 빈 글자)</summary>
+    public string VersionText
+    {
+        get
+        {
+            TMP_Text text = versionRect != null ? versionRect.GetComponent<TMP_Text>() : null;
+            return text != null ? text.text : string.Empty;
+        }
     }
 
     private void SetEnText(TMP_Text text, string value)
