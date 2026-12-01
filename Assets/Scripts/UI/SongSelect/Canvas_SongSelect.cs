@@ -32,7 +32,7 @@ using UnityEngine.UI;
 ///   팝업이 열려 있으면 키보드 단축키는 동작하지 않는다 (GameManager.UI.HasOpenPopup). 마우스로 곡·난이도·채보 클릭, 시작 버튼, 휠 스크롤.
 ///   설정 창이 열려 있어도 미리 듣기는 계속된다 (음악 음량을 바로 들으며 조절).
 /// - 버튼 (12/1, 와이어프레임 24): 오른쪽 위 톱니 Btn_Settings(= F1), 시작 버튼 왼쪽 편집 Btn_Edit(= E, 채보 줄일 때만 보임),
-///   채보 줄 옆 휴지통 Btn_DeleteChart(= Del, 마우스를 올린 채보 줄 · 없으면 고른 채보 줄 옆, 스크롤을 따라감).
+///   채보 줄 옆 휴지통 Btn_DeleteChart(= Del, 고른 채보 줄 옆에만 · 스크롤을 따라감, 마우스 올림으로는 따라가지 않음 12/1 수정).
 /// - 채보 삭제 (12/1): 확인(GameManager.UI.Confirm, 위험 빨강 · 처음 선택 취소) → 파일 삭제(ChartRepository.TryDeleteCustom) → 기록 · 마지막 선택 정리
 ///   → 목록 갱신(곡 머리 줄 채보 수 · 위쪽 숫자 · 왼쪽 정보) · 선택(같은 곡 다음 → 이전 → + 줄, MyChartListNavigator.ChartAfterDelete) → 완료 알림(GameManager.UI.Alert).
 ///   파일을 못 지우면 아무것도 지우지 않고 경고 로그 + 실패 알림.
@@ -223,9 +223,6 @@ public class Canvas_SongSelect : UIBase
     private enum KeyGuideState { None, Official, CustomChart, CustomOther }
     private KeyGuideState keyGuideState = KeyGuideState.None;
 
-    /// <summary>마우스를 올린 채보 줄 (없으면 null)</summary>
-    private Btn_MyChartItem hoveredRow;
-
     /// <summary>휴지통 버튼이 지금 붙어 있는 채보 줄 (숨김이면 null)</summary>
     private Btn_MyChartItem deleteTargetRow;
 
@@ -350,7 +347,6 @@ public class Canvas_SongSelect : UIBase
         isLeaving = false;
         previewSelector.Reset();
         keyGuideState = KeyGuideState.None;
-        hoveredRow = null;
         deleteTargetRow = null;
 
         // 메뉴 화면 톤 (UITheme): 고정 그래픽(UIThemeColor)과 배경을 먼저 칠한다. 선택에 따라 바뀌는 색은 각 표시 함수가 칠한다
@@ -606,15 +602,15 @@ public class Canvas_SongSelect : UIBase
         eventSystem.SetSelectedGameObject(target);
     }
 
-    /// <summary>EventSystem이 마우스 올림 · 내림을 처리한 뒤 휴지통 버튼을 대상 줄 옆으로 옮긴다 (스크롤도 따라간다)</summary>
+    /// <summary>이번 프레임의 선택 · 스크롤이 끝난 뒤 휴지통 버튼을 고른 채보 줄 옆으로 옮긴다 (스크롤도 따라간다)</summary>
     private void LateUpdate()
     {
         UpdateDeleteButton();
     }
 
     /// <summary>
-    /// 휴지통 버튼 대상 줄: 나만의 채보 탭에서 마우스를 올린 채보 줄, 없으면 고른 채보 줄. 마우스가 버튼 위에 있으면 지금 대상을 그대로 둔다.
-    /// 대상이 없거나 그 줄 가운데가 목록 보이는 칸 밖이면 숨긴다. 위치: 중심 x = 화면 오른쪽에서 44, y = 줄 가운데.
+    /// 휴지통 버튼 대상 줄: 나만의 채보 탭에서 고른 채보 줄 하나 (클릭 · ↑↓로 고른 줄, Del과 같은 대상). 마우스 올림으로는 따라가지 않는다 (12/1 수정).
+    /// 고른 칸이 + 줄이거나 채보가 없거나 그 줄 가운데가 목록 보이는 칸 밖이면 숨긴다. 위치: 중심 x = 화면 오른쪽에서 44, y = 줄 가운데.
     /// </summary>
     private void UpdateDeleteButton()
     {
@@ -623,16 +619,12 @@ public class Canvas_SongSelect : UIBase
         Btn_MyChartItem target = null;
         if (currentTab == ChartType.Custom && myChartPanel.activeInHierarchy)
         {
-            if (deleteChartButton.IsPointerOver && IsLiveRow(deleteTargetRow)) target = deleteTargetRow;
-            else if (IsLiveRow(hoveredRow)) target = hoveredRow;
-            else
-            {
-                ChartData chosen = ChosenMyChart;
-                MyChartStop stop = myChartNavigator.Get(chosenStop);
-                if (chosen != null && stop.ChartIndex >= 0 && stop.ChartIndex < myChartRows.Count) target = myChartRows[stop.ChartIndex];
-            }
+            ChartData chosen = ChosenMyChart;
+            MyChartStop stop = myChartNavigator.Get(chosenStop);
+            if (chosen != null && stop.ChartIndex >= 0 && stop.ChartIndex < myChartRows.Count) target = myChartRows[stop.ChartIndex];
         }
 
+        if (target != null && !IsLiveRow(target)) target = null;
         if (target != null && !IsRowCenterInViewport((RectTransform)target.transform)) target = null;
         deleteTargetRow = target;
         deleteChartButton.SetShown(target != null);
@@ -664,13 +656,6 @@ public class Canvas_SongSelect : UIBase
         if (viewport == null) return true;
         Vector2 center = viewport.InverseTransformPoint(row.TransformPoint(row.rect.center));
         return viewport.rect.Contains(center);
-    }
-
-    /// <summary>채보 줄에 마우스를 올리고 내릴 때 (휴지통 버튼 대상)</summary>
-    private void OnMyChartHover(Btn_MyChartItem row, bool entered)
-    {
-        if (entered) hoveredRow = row;
-        else if (hoveredRow == row) hoveredRow = null;
     }
 
     /// <summary>지금 탭에서 키보드 선택을 둘 오브젝트 (공식: 고른 곡 항목, 나만의 채보: 고른 채보 줄 또는 + 줄)</summary>
@@ -1126,7 +1111,6 @@ public class Canvas_SongSelect : UIBase
                 row.Init(chart, OnMyChartClicked);
                 row.SetSelectCallback(OnMyChartSelected);
                 row.SetMoveCallback(MoveMyChartVertical);
-                row.SetHoverCallback(OnMyChartHover);
                 row.SetRecord(FindRecord(chart.chartId));
                 myChartRows.Add(row);
                 rows.Add(row);
@@ -1398,10 +1382,10 @@ public class Canvas_SongSelect : UIBase
         RequestDeleteChart(null);
     }
 
-    /// <summary>휴지통 클릭: 버튼이 붙어 있는 줄(마우스를 올린 줄 또는 고른 줄)을 지운다</summary>
+    /// <summary>휴지통 클릭: 고른 채보 줄을 지운다 (버튼은 고른 줄 옆에만 있으므로 Del과 대상이 같다)</summary>
     private void OnClickDeleteChart()
     {
-        RequestDeleteChart(deleteTargetRow);
+        RequestDeleteChart(null);
     }
 
     /// <summary>
@@ -1495,7 +1479,6 @@ public class Canvas_SongSelect : UIBase
             myChartRows.RemoveAt(chartIndex);
             groupRows[group].RemoveAt(chartInGroup);
             groupChartIds[group] = remainingIds;
-            if (hoveredRow == row) hoveredRow = null;
             if (deleteTargetRow == row) deleteTargetRow = null;
             // Destroy는 프레임 끝이라 먼저 꺼서 이번 프레임 레이아웃에서 뺀다
             row.gameObject.SetActive(false);

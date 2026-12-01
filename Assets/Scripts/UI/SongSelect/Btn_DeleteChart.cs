@@ -6,9 +6,9 @@ using UnityEngine.UI;
 /// <summary>
 /// 곡 선택 나만의 채보 탭 휴지통 버튼 (12/1, 와이어프레임 24). Canvas_SongSelect/MyChartPanel/Btn_DeleteChart, 38×38 · 모서리 9.
 /// - 흰 유리 + 회색 휴지통(Img_Icon). 마우스 올림 · 누름이면 연빨강 바탕 + 빨강 휴지통 (UITheme 위험 색).
-/// - 하나만 두고 곡 선택이 대상 채보 줄(마우스를 올린 줄, 없으면 고른 줄) 옆으로 옮긴다: 중심 x 1876, y는 그 줄 가운데 (스크롤되면 따라간다).
-/// - 누르기 칸을 줄 쪽(왼쪽)으로 넓혀(raycastPadding) 줄 → 버튼으로 마우스를 옮기는 사이에도 버튼 위로 본다.
-/// - 클릭은 곡 선택이 넘긴 함수(Del과 같은 삭제 확인, 대상 줄을 넘긴다)를 부른다. 키보드 이동 대상이 아니다.
+/// - 하나만 두고 곡 선택이 고른 채보 줄 옆으로 옮긴다: 중심 x 1876, y는 그 줄 가운데 (스크롤되면 따라간다). 마우스 올림으로는 옮기지 않는다 (12/1 수정).
+/// - 누르기 칸을 줄 쪽(왼쪽)으로 넓힌다(raycastPadding): 작은 버튼을 누르기 쉽게.
+/// - 클릭은 곡 선택이 넘긴 함수(Del과 같은 삭제 확인, 대상 = 고른 줄)를 부른다. 키보드 이동 대상이 아니다.
 /// </summary>
 [RequireComponent(typeof(Button))]
 public class Btn_DeleteChart : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
@@ -23,9 +23,6 @@ public class Btn_DeleteChart : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
     /// <summary>버튼 (확인용)</summary>
     public Button Button => button;
-
-    /// <summary>마우스가 버튼(넓힌 누르기 칸 포함) 위에 있으면 true</summary>
-    public bool IsPointerOver => isHovered;
 
     /// <summary>휴지통 아이콘 (확인용)</summary>
     public Image Icon => icon;

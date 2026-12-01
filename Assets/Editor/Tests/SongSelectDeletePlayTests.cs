@@ -17,6 +17,8 @@ using UnityEngine.UI;
 /// - D1 삭제: Del → 확인(위험 · 처음 선택 취소) → ESC 취소 → 그대로 / Del → 삭제 → 파일 · 기록 · 마지막 선택 정리, 다음 채보 선택 → 완료 알림(체크 · [확인] 하나) → Enter 닫힘
 ///   → 휴지통 클릭(줄 옆 위치) → 삭제 → 이전 채보 → 알림 ESC 닫힘 → Del로 마지막 테스트 채보 삭제 → 규칙대로(다른 채보가 없으면 + 줄) → 알림 클릭 닫힘
 ///   → 기존 확인 팝업(종료 확인) 모양 그대로 → 공식 탭 · + 줄에서 Del은 아무 일도 없음(소리 없음)
+/// - D3 휴지통 대상 (12/1 수정): 고른 채보 줄 옆에만 나온다. 다른 줄에 마우스를 올려도 그대로, 클릭 · ↓로 고르면 바로 옮겨지고, + 줄 · 보이는 칸 밖이면 숨김,
+///   휴지통 클릭의 확인 대상 = 고른 줄 (Del과 같음). 지우지 않고 취소한다.
 /// - D2 키 안내 줄 3상태(문구 · ←→ 시작 x · 줄 끝 x · 편집 버튼과 안 겹침) · 버튼 3개 Canvas 안 → F1 설정(미리 듣기 계속) → 열린 동안 곡 선택 키 막힘
 ///   (Tab은 설정 창 탭만 바뀜) → ESC 닫힘 → 원래 선택 → 톱니 클릭 → 설정 → 편집 버튼 클릭 = E (에디터 진입)
 /// 테스트용 나만의 채보는 테스트 곡(Critical Velocity)에 my_0000_testdel_* 이름(목록 맨 아래)으로 만들고 끝나면 지운다. 실제 사용자 채보 · 공식 채보는 건드리지 않는다.
@@ -127,13 +129,10 @@ public class SongSelectDeletePlayTests
         Assert.AreEqual(editorStarts, InGameLauncher.EditorStartCount);
         Assert.AreEqual(view.MyChartRows[view.ChosenStop.ChartIndex].gameObject, es.currentSelectedGameObject, "알림을 닫으면 새 선택 줄");
 
-        // 휴지통 클릭 (마우스를 올린 줄 옆) → 삭제 → 이전 채보 (testdel_1은 마지막이라 testdel_3) → ESC로 알림 닫힘
-        // 실제 마우스가 Game 뷰의 다른 줄 위에 있을 수 있어, 대상 줄에 마우스 올림을 보낸다 (휴지통은 마우스를 올린 줄이 먼저)
-        PointerEventData rowPointer = new PointerEventData(es);
-        ExecuteEvents.Execute(view.MyChartRows[RowIndex(view, TestChartIds[0])].gameObject, rowPointer, ExecuteEvents.pointerEnterHandler);
+        // 휴지통 클릭 (고른 줄 testdel_1 옆) → 삭제 → 이전 채보 (testdel_1은 마지막이라 testdel_3) → ESC로 알림 닫힘
         yield return null;
         Btn_MyChartItem target = view.DeleteTargetRow;
-        Assert.IsNotNull(target, "마우스를 올린 채보 줄 옆 휴지통");
+        Assert.IsNotNull(target, "고른 채보 줄 옆 휴지통");
         Assert.AreEqual(TestChartIds[0], target.Chart.chartId);
         Assert.IsTrue(view.DeleteChartButton.gameObject.activeSelf);
         Vector2 trash = CanvasCenter(view, (RectTransform)view.DeleteChartButton.transform);
@@ -214,6 +213,146 @@ public class SongSelectDeletePlayTests
 
         RestoreLastSelection();
         yield return new ExitPlayMode();
+    }
+
+    // ───── D3 휴지통 대상 = 고른 줄 ─────
+
+    [UnityTest]
+    public IEnumerator D3_DeleteButton_FollowsChosenRowOnly()
+    {
+        yield return new EnterPlayMode();
+        PrepareInput();
+        yield return WaitManagers();
+        savedLast = GameManager.PlayerData.LastSelection.Clone();
+        foreach (string chartId in TestChartIds) SaveChart(chartId);
+        // 목록은 채보 ID 내림차순이라 테스트 채보는 곡 묶음 맨 아래에 testdel_3 · 2 · 1 순서, 그다음이 + 줄
+        yield return LoadAndWait(GameConstants.Scenes.SongSelect, new SongSelectEntryData { songId = TestCharts.OfficialSongId, chartType = ChartType.Custom, chartId = TestChartIds[2] });
+
+        Canvas_SongSelect view = Object.FindFirstObjectByType<Canvas_SongSelect>();
+        EventSystem es = EventSystem.current;
+        Popup_Confirm popup = GameManager.UI.Get<Popup_Confirm>();
+        StringBuilder log = new StringBuilder("[SongSelectDeletePlayTests] D3\n| 동작 | 고른 줄 | 휴지통 대상 줄 · 보임 |\n|---|---|---|\n");
+        Btn_MyChartItem row3 = view.MyChartRows[RowIndex(view, TestChartIds[2])];
+        Btn_MyChartItem row2 = view.MyChartRows[RowIndex(view, TestChartIds[1])];
+        Btn_MyChartItem row1 = view.MyChartRows[RowIndex(view, TestChartIds[0])];
+        Canvas.ForceUpdateCanvases();
+        yield return null;
+
+        // 탭 들어감: 진입 데이터의 채보(테스트 채보 중 첫 줄 testdel_3)
+        TrashRow(view, "탭 들어감 (testdel_3 선택)", log);
+        AssertTrashOn(view, row3, "들어오면 고른 줄");
+
+        // 다른 줄에 마우스 올림: 고른 줄도 휴지통도 그대로
+        PointerEventData hover = new PointerEventData(es);
+        ExecuteEvents.Execute(row1.gameObject, hover, ExecuteEvents.pointerEnterHandler);
+        yield return null;
+        yield return null;
+        TrashRow(view, "다른 줄(testdel_1)에 마우스 올림", log);
+        Assert.AreEqual(TestChartIds[2], view.ChosenChart.chartId, "마우스 올림은 고르기가 아님");
+        AssertTrashOn(view, row3, "마우스 올림으로 따라가지 않음");
+        ExecuteEvents.Execute(row1.gameObject, hover, ExecuteEvents.pointerExitHandler);
+
+        // 다른 줄 클릭: 고른 줄이 바뀌고 휴지통이 바로(다음 LateUpdate) 그 줄로
+        PointerEventData click = new PointerEventData(es) { button = PointerEventData.InputButton.Left };
+        ExecuteEvents.Execute(row2.gameObject, click, ExecuteEvents.pointerClickHandler);
+        yield return null;
+        TrashRow(view, "다른 줄(testdel_2) 클릭", log);
+        Assert.AreEqual(TestChartIds[1], view.ChosenChart.chartId, "클릭 = 고르기");
+        AssertTrashOn(view, row2, "클릭한 줄");
+
+        // ↓ 이동
+        Move(es, MoveDirection.Down);
+        yield return null;
+        TrashRow(view, "↓ 이동", log);
+        Assert.AreEqual(TestChartIds[0], view.ChosenChart.chartId, "↓ = 다음 채보");
+        AssertTrashOn(view, row1, "↓로 고른 줄");
+
+        // + 줄로 이동: 숨김
+        Move(es, MoveDirection.Down);
+        yield return null;
+        TrashRow(view, "+ 줄로 이동", log);
+        Assert.IsTrue(view.IsNewChartRowChosen, "↓ = + 줄");
+        Assert.IsFalse(view.DeleteChartButton.gameObject.activeSelf, "+ 줄이면 휴지통 숨김");
+        Assert.IsNull(view.DeleteTargetRow);
+
+        // 다시 testdel_1로 와서, 고른 줄을 스크롤로 보이는 칸 밖에 둔다: 숨김
+        Move(es, MoveDirection.Up);
+        yield return null;
+        AssertTrashOn(view, row1, "↑로 돌아온 줄");
+        ScrollRect scroll = row1.GetComponentInParent<ScrollRect>();
+        Assert.IsNotNull(scroll, "나만의 채보 목록 ScrollRect");
+        ScrollRect.MovementType savedMovement = scroll.movementType;
+        Vector2 savedPosition = scroll.content.anchoredPosition;
+        scroll.StopMovement();
+        scroll.movementType = ScrollRect.MovementType.Unrestricted;
+        // 내용을 보이는 칸 높이의 두 배만큼 위로 올려 고른 줄을 칸 위쪽 밖으로 보낸다
+        scroll.content.anchoredPosition = savedPosition + new Vector2(0f, scroll.viewport.rect.height * 2f);
+        yield return null;
+        yield return null;
+        TrashRow(view, "고른 줄을 스크롤로 밖에 둠", log);
+        Assert.AreEqual(TestChartIds[0], view.ChosenChart.chartId, "스크롤은 고르기를 바꾸지 않음");
+        Assert.IsFalse(view.DeleteChartButton.gameObject.activeSelf, "줄 가운데가 보이는 칸 밖이면 숨김");
+        scroll.content.anchoredPosition = savedPosition;
+        scroll.movementType = savedMovement;
+        yield return null;
+        yield return null;
+        AssertTrashOn(view, row1, "스크롤을 되돌리면 다시 보임");
+
+        // 휴지통 클릭 → 확인 팝업 대상 = 고른 줄 (다른 줄에 마우스를 올려 둔 채로 눌러도)
+        ExecuteEvents.Execute(row3.gameObject, hover, ExecuteEvents.pointerEnterHandler);
+        yield return null;
+        AssertTrashOn(view, row1, "누르기 전 다른 줄 마우스 올림에도 고른 줄");
+        ExecuteEvents.Execute(view.DeleteChartButton.gameObject, click, ExecuteEvents.pointerEnterHandler);
+        ExecuteEvents.Execute(view.DeleteChartButton.gameObject, click, ExecuteEvents.pointerClickHandler);
+        yield return null;
+        Assert.AreSame(popup, GameManager.UI.TopPopup, "휴지통 클릭 → 삭제 확인");
+        string confirmName = popup.MessageText.GetParsedText();
+        StringAssert.Contains("삭제 테스트 1", confirmName, "확인 대상 = 고른 줄 (testdel_1)");
+        log.Append($"| 휴지통 클릭 → 확인 팝업 | {view.ChosenChart.chartId} | 대상 \"{confirmName.Replace("\n", " / ")}\" |\n");
+        popup.OnCancelRequested();
+        yield return WaitRealtime(GameConstants.UI.TransitionSeconds + 0.05f);
+        Assert.IsFalse(GameManager.UI.HasOpenPopup);
+        foreach (string chartId in TestChartIds) Assert.IsTrue(ChartFileExists(chartId), "취소했으므로 그대로: " + chartId);
+
+        // Del도 같은 대상
+        yield return Tap(Key.Delete);
+        Assert.AreSame(popup, GameManager.UI.TopPopup, "Del → 삭제 확인");
+        Assert.AreEqual(confirmName, popup.MessageText.GetParsedText(), "Del과 휴지통 클릭의 대상이 같음");
+        popup.OnCancelRequested();
+        yield return WaitRealtime(GameConstants.UI.TransitionSeconds + 0.05f);
+        Debug.Log(log.ToString());
+
+        RestoreLastSelection();
+        yield return new ExitPlayMode();
+    }
+
+    /// <summary>↑↓: EventSystem이 키보드 선택 오브젝트(고른 줄)에 보내는 이동 이벤트를 그대로 보낸다</summary>
+    private static void Move(EventSystem es, MoveDirection direction)
+    {
+        Assert.IsNotNull(es.currentSelectedGameObject, "키보드 선택 없음");
+        ExecuteEvents.Execute(es.currentSelectedGameObject, new AxisEventData(es) { moveDir = direction }, ExecuteEvents.moveHandler);
+    }
+
+    /// <summary>표 한 줄: 동작 · 고른 줄 · 휴지통 대상 줄과 보임</summary>
+    private static void TrashRow(Canvas_SongSelect view, string action, StringBuilder log)
+    {
+        string chosen = view.IsNewChartRowChosen ? "+ 줄" : view.ChosenChart != null ? view.ChosenChart.chartId : "-";
+        Btn_MyChartItem target = view.DeleteTargetRow;
+        bool shown = view.DeleteChartButton.gameObject.activeSelf;
+        string where = target != null && shown
+            ? $"{target.Chart.chartId} · 보임 (y {CanvasCenter(view, (RectTransform)view.DeleteChartButton.transform).y:0.0} / 줄 {CanvasCenter(view, (RectTransform)target.transform).y:0.0})"
+            : "숨김";
+        log.Append($"| {action} | {chosen} | {where} |\n");
+    }
+
+    /// <summary>휴지통이 그 줄 옆에 보이는지 (중심 x 1876, y = 줄 가운데)</summary>
+    private static void AssertTrashOn(Canvas_SongSelect view, Btn_MyChartItem row, string message)
+    {
+        Assert.IsTrue(view.DeleteChartButton.gameObject.activeSelf, message + ": 보임");
+        Assert.AreSame(row, view.DeleteTargetRow, message + ": 대상 줄");
+        Vector2 trash = CanvasCenter(view, (RectTransform)view.DeleteChartButton.transform);
+        Assert.AreEqual(1876f, trash.x, 0.5f, message + ": 중심 x");
+        Assert.AreEqual(CanvasCenter(view, (RectTransform)row.transform).y, trash.y, 0.5f, message + ": y = 줄 가운데");
     }
 
     // ───── D2 키 안내 · 설정 · 편집 ─────
