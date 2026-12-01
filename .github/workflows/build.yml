@@ -22,17 +22,11 @@ jobs:
         run: |
           if exist Builds rmdir /s /q Builds
           tools\build_unity.bat %VERSION%
-      # 게임 폴더를 그대로 올린다 (zip을 올리면 아티팩트 zip 안에 zip이 또 들어가서)
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: Kairos_v${{ inputs.version }}
-          path: Builds/Kairos_v*/**
-          retention-days: 3
-      # 빌드 로그는 따로 (빌드가 실패해도 올린다)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Kairos_v${{ inputs.version }}_log
-          path: Builds/*.log
+          name: Kairos_v${{ inputs.version }}
+          path: |
+            Builds/*.zip
+            Builds/*.log
           retention-days: 3
