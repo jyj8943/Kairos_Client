@@ -115,6 +115,10 @@ public class UITheme : ScriptableObject
     [Range(0f, 1f)] public float dangerSelectedAlpha = 0.16f;
     [Tooltip("기본 버튼·항목 줄 바탕 (흰색 75%). 테두리는 구분선 색(divider)")]
     public Color popupButton = new Color(1f, 1f, 1f, 0.75f);
+    [Tooltip("꺼진 버튼 바탕 (#D6D2DE 회색, 12/1: 아직 없는 기능 \"준비 중\" 버튼). 테두리 없음")]
+    public Color popupButtonDisabled = new Color32(0xD6, 0xD2, 0xDE, 0xFF);
+    [Tooltip("꺼진 버튼 글자 (#9A94AB 흐린 회색)")]
+    public Color popupButtonDisabledText = new Color32(0x9A, 0x94, 0xAB, 0xFF);
     [Tooltip("일시정지 지금 곡 카드 바탕 (#2C2838 6%, 패널보다 살짝 어둡게)")]
     public Color popupCard = new Color(0x2C / 255f, 0x28 / 255f, 0x38 / 255f, 0.06f);
     [Tooltip("버튼 선택 링 안쪽 (흰색). 바깥쪽은 포인트색 (위험 버튼은 위험 빨강)")]

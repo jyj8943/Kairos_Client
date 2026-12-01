@@ -12,7 +12,10 @@ public enum PopupButtonStyle
     Accent,
 
     /// <summary>위험(나가기·삭제): 위험 빨강 #C9504A 채움 + 흰 글자 (테두리 없음)</summary>
-    Danger
+    Danger,
+
+    /// <summary>꺼짐(아직 없는 기능 "준비 중", 12/1): 회색 채움(popupButtonDisabled) + 흐린 회색 글자 (테두리 없음)</summary>
+    Disabled
 }
 
 /// <summary>
@@ -40,6 +43,11 @@ public static class UIThemePaint
                 fill = theme.danger;
                 border = UITheme.WithAlpha(theme.danger, 0f);
                 label = theme.onAccentText;
+                break;
+            case PopupButtonStyle.Disabled:
+                fill = theme.popupButtonDisabled;
+                border = UITheme.WithAlpha(theme.popupButtonDisabled, 0f);
+                label = theme.popupButtonDisabledText;
                 break;
             default:
                 fill = theme.popupButton;

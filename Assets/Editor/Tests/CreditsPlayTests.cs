@@ -12,7 +12,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 크레딧 팝업 PlayMode 확인 (와이어프레임 23_Popup_Credits, EnterPlayMode, 타이틀에서 설정 창을 연다 · 씬 이동 없음). 테스트 하나로 흐름을 잇는다.
-/// - 설정 게임 탭: ↓↓↓ 게임 탭 → 판정 오프셋 → 오프셋 측정 → 크레딧(Btn_Credits), ↑로 되돌아감, 크레딧에서 ↓ = 게임 탭 버튼. 줄 3개가 패널 안
+/// - 설정 게임 탭: ↓ 게임 탭 → 판정 오프셋 → 크레딧(Btn_Credits) (오프셋 측정은 기능이 있을 때만 사이에 낀다), ↑로 되돌아감, 크레딧에서 ↓ = 게임 탭 버튼. 줄 3개가 패널 안
 /// - Enter(Submit) → 크레딧 열림 (맨 위 팝업, 선택 = 닫기 버튼, 클릭 소리 1)
 /// - 배치: 패널 880×660 가운데, 모든 TMP isTextOverflowing = false, 본문 높이 ≤ 상자 (스크롤 없음), 넥슨 안내 원문 · 곡 이름 줄(곡 목록 + 테마곡)
 /// - 열린 동안 Tab 키(실제 키 입력) → 설정 탭 그대로
@@ -71,25 +71,29 @@ public class CreditsPlayTests
         RectTransform creditsRow = (RectTransform)settings.CreditsButton.transform.parent;
         log.Append($"설정 크레딧 줄 {creditsRow.name}: 화면 {ScreenRect(creditsRow)} · 패널 {panel}\n");
 
-        // ↓↓↓: 게임 탭 → 오프셋 → 측정 → 크레딧, ↑ 측정, ↓ 크레딧, ↓ 게임 탭
+        // ↓: 게임 탭 → 판정 오프셋 → (오프셋 측정: 기능이 있을 때만) → 크레딧 → 게임 탭. 크레딧에서 ↑ = 바로 위 항목
         Selectable[] items = settings.GetTabItems(SettingsTab.Game).ToArray();
-        Assert.AreEqual(3, items.Length, "게임 탭 항목 3개");
-        Assert.AreSame(settings.CreditsButton, items[2], "마지막 항목 = 크레딧");
+        Selectable[] expected = Popup_Settings.IsMeasureOffsetAvailable
+            ? new Selectable[] { items[0], settings.MeasureOffsetButton, settings.CreditsButton }
+            : new Selectable[] { items[0], settings.CreditsButton };
+        CollectionAssert.AreEqual(expected, items, "게임 탭 항목 (오프셋 측정이 꺼져 있으면 판정 오프셋 → 크레딧)");
         GameObject gameTabButton = es.currentSelectedGameObject;
-        Move(es, MoveDirection.Down); yield return null;
-        Assert.AreEqual(items[0].gameObject, es.currentSelectedGameObject, "↓ 판정 오프셋");
-        Move(es, MoveDirection.Down); yield return null;
-        Assert.AreEqual(items[1].gameObject, es.currentSelectedGameObject, "↓ 오프셋 측정");
-        Move(es, MoveDirection.Down); yield return null;
-        Assert.AreEqual(settings.CreditsButton.gameObject, es.currentSelectedGameObject, "↓ 크레딧");
+        StringBuilder order = new StringBuilder(gameTabButton.name);
+        foreach (Selectable item in items)
+        {
+            Move(es, MoveDirection.Down); yield return null;
+            Assert.AreEqual(item.gameObject, es.currentSelectedGameObject, "↓ " + item.name);
+            order.Append(" → ").Append(es.currentSelectedGameObject.name);
+        }
         Move(es, MoveDirection.Up); yield return null;
-        Assert.AreEqual(items[1].gameObject, es.currentSelectedGameObject, "↑ 오프셋 측정");
+        Assert.AreEqual(items[items.Length - 2].gameObject, es.currentSelectedGameObject, "크레딧에서 ↑");
         Move(es, MoveDirection.Down); yield return null;
         Move(es, MoveDirection.Down); yield return null;
         Assert.AreEqual(gameTabButton, es.currentSelectedGameObject, "크레딧에서 ↓ = 게임 탭 버튼");
-        // 게임 탭 버튼의 ↑는 기존 설계대로 닫기 버튼이므로, ↓↓↓로 다시 크레딧까지 간다
-        for (int i = 0; i < 3; i++) { Move(es, MoveDirection.Down); yield return null; }
-        Assert.AreEqual(settings.CreditsButton.gameObject, es.currentSelectedGameObject, "↓↓↓ = 크레딧");
+        log.Append("↓ 순서: ").Append(order).Append('\n');
+        // 게임 탭 버튼의 ↑는 기존 설계대로 닫기 버튼이므로, ↓로 다시 크레딧까지 간다
+        for (int i = 0; i < items.Length; i++) { Move(es, MoveDirection.Down); yield return null; }
+        Assert.AreEqual(settings.CreditsButton.gameObject, es.currentSelectedGameObject, "↓ 끝 = 크레딧");
 
         // Enter → 크레딧 열림
         int click0 = sound.UiClickPlayCount;

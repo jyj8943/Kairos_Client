@@ -756,7 +756,14 @@ public static class GameConstants
 
         public const string OffsetLabel = "판정 오프셋";
         public const string OffsetRangeHint = "-200 ~ +200ms, 5ms 단위";
+        /// <summary>
+        /// 오프셋 측정 기능이 있으면 true. false면 버튼을 끄고(회색 "준비 중") ↑↓ 이동에서 뺀다 (12/1 데모 피드백: 눌러도 아무 일이 없어 고장으로 보임).
+        /// 기능을 만들면 이 값만 true로 바꾼다 (라벨은 MeasureOffsetLabel로 돌아간다).
+        /// </summary>
+        public const bool MeasureOffsetAvailable = false;
         public const string MeasureOffsetLabel = "오프셋 측정하기";
+        /// <summary>기능이 없을 때 버튼 라벨</summary>
+        public const string MeasureOffsetComingSoonLabel = "준비 중";
         public const string MeasureOffsetRowLabel = "오프셋 측정";
         public const string MeasureOffsetDescription = "박자에 맞춰 키를 눌러 평균 오차 표시";
 

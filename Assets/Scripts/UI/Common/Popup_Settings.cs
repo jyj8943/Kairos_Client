@@ -196,7 +196,7 @@ public class Popup_Settings : UIPopup
         sfxVolumeLabel.text = GameConstants.Settings.SfxVolumeLabel;
         offsetLabel.text = GameConstants.Settings.OffsetLabel;
         offsetRangeText.text = GameConstants.Settings.OffsetRangeHint;
-        measureOffsetText.text = GameConstants.Settings.MeasureOffsetLabel;
+        ApplyMeasureOffsetState();
         resolutionLabel.text = GameConstants.Settings.ResolutionLabel;
         windowModeLabel.text = GameConstants.Settings.WindowModeLabel;
 
@@ -471,7 +471,9 @@ public class Popup_Settings : UIPopup
         {
             case SettingsTab.Sound: return new List<Selectable> { masterVolumeSlider, musicVolumeSlider, sfxVolumeSlider };
             case SettingsTab.Game:
-                List<Selectable> game = new List<Selectable> { offsetRow, measureOffsetButton };
+                // 오프셋 측정 버튼은 기능이 있을 때만 (꺼져 있으면 판정 오프셋 → 크레딧)
+                List<Selectable> game = new List<Selectable> { offsetRow };
+                if (IsMeasureOffsetAvailable) game.Add(measureOffsetButton);
                 if (creditsButton != null) game.Add(creditsButton);
                 return game;
             default: return new List<Selectable> { resolutionDropdown, windowModeDropdown };
@@ -577,10 +579,40 @@ public class Popup_Settings : UIPopup
     /// <summary>지금 판정 오프셋 (SettingsManager가 없으면 0)</summary>
     private static int CurrentOffsetMs => SettingsManager.HasInstance ? GameManager.Settings.OffsetMs : 0;
 
-    /// <summary>TODO(설정 기능): 오프셋 측정 창을 연다. 지금은 눌린 표시만 된다</summary>
+    /// <summary>오프셋 측정 기능이 있으면 true (GameConstants.Settings.MeasureOffsetAvailable 한 곳에서 정한다)</summary>
+    public static bool IsMeasureOffsetAvailable => GameConstants.Settings.MeasureOffsetAvailable;
+
+    /// <summary>오프셋 측정 버튼 (확인용)</summary>
+    public Button MeasureOffsetButton => measureOffsetButton;
+
+    /// <summary>오프셋 측정 버튼 라벨 (확인용)</summary>
+    public TMP_Text MeasureOffsetText => measureOffsetText;
+
+    /// <summary>
+    /// 오프셋 측정 버튼을 기능 유무에 맞춘다 (Init).
+    /// - 있음: 켜고 "오프셋 측정하기", 강조 하늘색 (PopupButtonStyle.Accent).
+    /// - 없음: 끄고 "준비 중", 꺼진 회색 바탕 + 흐린 글자 (PopupButtonStyle.Disabled, UITheme). ↑↓ 이동에서 빠지고(GetTabItems) 자기 Navigation도 None.
+    ///   Button 틴트가 회색을 한 번 더 바꾸지 않게 disabledColor는 흰색(틴트 없음)으로 둔다. 마우스를 올려도 UISelectOnHover가 꺼진 버튼은 선택하지 않아 강조 · 소리가 없다.
+    /// </summary>
+    private void ApplyMeasureOffsetState()
+    {
+        bool available = IsMeasureOffsetAvailable;
+        measureOffsetButton.interactable = available;
+        measureOffsetText.text = available ? GameConstants.Settings.MeasureOffsetLabel : GameConstants.Settings.MeasureOffsetComingSoonLabel;
+        UIThemePaint.PopupButton(measureOffsetButton.image, null, measureOffsetText, available ? PopupButtonStyle.Accent : PopupButtonStyle.Disabled);
+        if (available) return;
+
+        ColorBlock colors = measureOffsetButton.colors;
+        colors.disabledColor = Color.white;
+        measureOffsetButton.colors = colors;
+        measureOffsetButton.navigation = new Navigation { mode = Navigation.Mode.None };
+    }
+
+    /// <summary>오프셋 측정 (TODO(설정 기능): 측정 창). 기능이 없으면(버튼 꺼짐) 아무 일도 하지 않는다</summary>
     private void OnClickMeasureOffset()
     {
-        Debug.Log("[Popup_Settings] 오프셋 측정하기 (아직 기능 없음)", this);
+        if (!IsMeasureOffsetAvailable || !measureOffsetButton.interactable) return;
+        Debug.Log("[Popup_Settings] 오프셋 측정하기", this);
     }
 
     /// <summary>크레딧 보기 (Enter · 클릭): 설정 창 위에 크레딧 팝업을 연다. 클릭 소리는 버튼의 UIButtonSound, 닫으면 선택이 이 버튼으로 돌아온다</summary>
