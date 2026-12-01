@@ -1245,11 +1245,10 @@ public class Canvas_SongSelect : UIBase
 
         if (newChartRow != null)
         {
-            // + 줄: 고른 곡 묶음의 마지막 채보 줄 바로 아래 (채보가 없으면 머리 줄 바로 아래)
-            Transform header = songGroupHeaders[next.Group].transform;
-            int index = header.GetSiblingIndex() + groupRows[next.Group].Count + 1;
-            if (newChartRow.transform.GetSiblingIndex() < index) index--;
-            newChartRow.transform.SetSiblingIndex(index);
+            // + 줄: 고른 곡 묶음의 마지막 채보 줄 바로 아래 (채보가 없으면 머리 줄 바로 아래). 줄 수를 세지 않고 실제 기준 줄 위치로 정한다
+            List<Btn_MyChartItem> rows = groupRows[next.Group];
+            Transform anchorRow = rows.Count > 0 ? rows[rows.Count - 1].transform : songGroupHeaders[next.Group].transform;
+            newChartRow.transform.SetSiblingIndex(MyChartListNavigator.AddRowSiblingIndex(anchorRow.GetSiblingIndex(), newChartRow.transform.GetSiblingIndex()));
             newChartRow.gameObject.SetActive(true);
             newChartRow.SetChosen(next.IsAddRow);
         }
@@ -1480,8 +1479,9 @@ public class Canvas_SongSelect : UIBase
             groupRows[group].RemoveAt(chartInGroup);
             groupChartIds[group] = remainingIds;
             if (deleteTargetRow == row) deleteTargetRow = null;
-            // Destroy는 프레임 끝이라 먼저 꺼서 이번 프레임 레이아웃에서 뺀다
+            // Destroy는 프레임 끝이라, 먼저 끄고 목록 부모에서 떼어 이번 프레임의 레이아웃 · sibling 순서에서 완전히 뺀다
             row.gameObject.SetActive(false);
+            row.transform.SetParent(null, false);
             Destroy(row.gameObject);
 
             songGroupHeaders[group].Init(groupSongs[group], groupRows[group].Count);

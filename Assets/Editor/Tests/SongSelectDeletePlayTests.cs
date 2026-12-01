@@ -19,6 +19,9 @@ using UnityEngine.UI;
 ///   → 기존 확인 팝업(종료 확인) 모양 그대로 → 공식 탭 · + 줄에서 Del은 아무 일도 없음(소리 없음)
 /// - D3 휴지통 대상 (12/1 수정): 고른 채보 줄 옆에만 나온다. 다른 줄에 마우스를 올려도 그대로, 클릭 · ↓로 고르면 바로 옮겨지고, + 줄 · 보이는 칸 밖이면 숨김,
 ///   휴지통 클릭의 확인 대상 = 고른 줄 (Del과 같음). 지우지 않고 취소한다.
+/// - D4 + 줄 위치 (12/1 고침): 지운 직후 + 새 채보 생성 줄이 곡 묶음 맨 끝인지 (첫 · 가운데 · 마지막 · 하나 남은 채보 삭제, 새 채보를 만든 직후 그 채보 삭제).
+///   삭제 확인과 같은 프레임(ForceRebuildLayoutImmediate 직후)과 다음 프레임 모두 자식 순서 · 화면 위치로 본다.
+///   실제 사용자 채보가 섞이지 않게 나만의 채보 폴더를 임시 폴더로 바꿔(ChartRepository.CustomRootOverride) 테스트 채보만 둔다.
 /// - D2 키 안내 줄 3상태(문구 · ←→ 시작 x · 줄 끝 x · 편집 버튼과 안 겹침) · 버튼 3개 Canvas 안 → F1 설정(미리 듣기 계속) → 열린 동안 곡 선택 키 막힘
 ///   (Tab은 설정 창 탭만 바뀜) → ESC 닫힘 → 원래 선택 → 톱니 클릭 → 설정 → 편집 버튼 클릭 = E (에디터 진입)
 /// 테스트용 나만의 채보는 테스트 곡(Critical Velocity)에 my_0000_testdel_* 이름(목록 맨 아래)으로 만들고 끝나면 지운다. 실제 사용자 채보 · 공식 채보는 건드리지 않는다.
@@ -28,6 +31,9 @@ public class SongSelectDeletePlayTests
 {
     private const string ChartIdPrefix = "my_0000_testdel_";
     private static readonly string[] TestChartIds = { ChartIdPrefix + "1", ChartIdPrefix + "2", ChartIdPrefix + "3" };
+
+    /// <summary>D4 전용 나만의 채보 폴더 (임시 캐시 안, 테스트 채보만 들어간다. 끝나면 폴더째 지운다)</summary>
+    private static string IsolatedRoot => Path.Combine(Application.temporaryCachePath, "SongSelectDeletePlayTests_MyCharts");
 
     private InputSettings.EditorInputBehaviorInPlayMode savedEditorBehavior;
     private InputSettings.BackgroundBehavior savedBackground;
@@ -46,6 +52,9 @@ public class SongSelectDeletePlayTests
     {
         InputSystem.settings.editorInputBehaviorInPlayMode = savedEditorBehavior;
         InputSystem.settings.backgroundBehavior = savedBackground;
+        // D4 임시 폴더: 연결점을 되돌리고 폴더째 지운다 (테스트 채보만 있다)
+        ChartRepository.CustomRootOverride = null;
+        if (Directory.Exists(IsolatedRoot)) Directory.Delete(IsolatedRoot, true);
         // 테스트 채보만 지운다 (이름으로 골라서)
         foreach (string chartId in TestChartIds)
         {
@@ -355,6 +364,136 @@ public class SongSelectDeletePlayTests
         Assert.AreEqual(CanvasCenter(view, (RectTransform)row.transform).y, trash.y, 0.5f, message + ": y = 줄 가운데");
     }
 
+    // ───── D4 지운 직후 + 줄 위치 ─────
+
+    [UnityTest]
+    public IEnumerator D4_AddRowStaysAtGroupEnd_AfterDelete()
+    {
+        yield return new EnterPlayMode();
+        PrepareInput();
+        yield return WaitManagers();
+        savedLast = GameManager.PlayerData.LastSelection.Clone();
+        // 도메인 리로드로 정적 값이 지워질 수 있어 플레이 모드에 들어온 뒤에 바꾼다
+        if (Directory.Exists(IsolatedRoot)) Directory.Delete(IsolatedRoot, true);
+        ChartRepository.CustomRootOverride = IsolatedRoot;
+        string[] ids = { ChartIdPrefix + "1", ChartIdPrefix + "2", ChartIdPrefix + "3", ChartIdPrefix + "4" };
+        foreach (string chartId in ids) SaveChart(chartId);
+        // 목록은 채보 ID 내림차순: testdel_4 · 3 · 2 · 1 · + 줄
+        yield return LoadAndWait(GameConstants.Scenes.SongSelect, new SongSelectEntryData { songId = TestCharts.OfficialSongId, chartType = ChartType.Custom, chartId = ids[3] });
+
+        Canvas_SongSelect view = Object.FindFirstObjectByType<Canvas_SongSelect>();
+        Popup_Confirm popup = GameManager.UI.Get<Popup_Confirm>();
+        StringBuilder log = new StringBuilder("[SongSelectDeletePlayTests] D4\n| 경우 | 지운 뒤 고른 줄 | 묶음 순서 (같은 프레임) | + 줄 맨 끝 |\n|---|---|---|---|\n");
+        int group = view.ChosenStop.Group;
+        Assert.AreEqual(ids.Length, GroupChartIds(view, group).Count, "임시 폴더의 테스트 채보 4개만");
+        log.Append($"| 시작 | {view.ChosenChart.chartId} | {GroupOrder(view, group)} | {IsAddRowLast(view, group)} |\n");
+
+        // 1. 첫 채보 삭제 → 다음(testdel_3)
+        yield return DeleteChosenAndCheck(view, popup, group, "첫 채보(testdel_4) 삭제", ids[2], log);
+        // 2. 가운데 채보 삭제 (testdel_2를 클릭으로 고름) → 다음(testdel_1)
+        ExecuteEvents.Execute(view.MyChartRows[RowIndex(view, ids[1])].gameObject, new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left }, ExecuteEvents.pointerClickHandler);
+        yield return null;
+        Assert.AreEqual(ids[1], view.ChosenChart.chartId);
+        yield return DeleteChosenAndCheck(view, popup, group, "가운데 채보(testdel_2) 삭제", ids[0], log);
+        // 3. 마지막 채보 삭제 (testdel_1) → 이전(testdel_3)
+        yield return DeleteChosenAndCheck(view, popup, group, "마지막 채보(testdel_1) 삭제", ids[2], log);
+        // 4. 하나 남은 채보 삭제 → + 줄만
+        yield return DeleteChosenAndCheck(view, popup, group, "하나 남은 채보(testdel_3) 삭제", null, log);
+        Assert.AreEqual(0, GroupChartIds(view, group).Count, "채보 없음");
+
+        // 5. 사용자 재현 순서: 채보가 있는 곡에 새 채보를 만들고(새 ID = 맨 위) 곡 선택으로 돌아와 그 채보를 바로 삭제
+        SaveChart(ids[0]);
+        SaveChart(ids[1]);
+        string newId = ChartRepository.CreateNewCustomChartId(TestCharts.OfficialSongId);
+        Assert.IsNotNull(newId);
+        SaveChart(newId, "새 채보");
+        yield return LoadAndWait(GameConstants.Scenes.SongSelect, new SongSelectEntryData { songId = TestCharts.OfficialSongId, chartType = ChartType.Custom, chartId = newId });
+        view = Object.FindFirstObjectByType<Canvas_SongSelect>();
+        popup = GameManager.UI.Get<Popup_Confirm>();
+        group = view.ChosenStop.Group;
+        Assert.AreEqual(newId, view.ChosenChart.chartId, "새 채보가 맨 위에서 골라짐");
+        log.Append($"| 새 채보를 만든 뒤 들어옴 | {view.ChosenChart.chartId} | {GroupOrder(view, group)} | {IsAddRowLast(view, group)} |\n");
+        yield return DeleteChosenAndCheck(view, popup, group, "새 채보를 만든 직후 그 채보 삭제", ids[1], log);
+
+        Debug.Log(log.ToString());
+        ChartRepository.CustomRootOverride = null;
+        RestoreLastSelection();
+        yield return new ExitPlayMode();
+    }
+
+    /// <summary>
+    /// 고른 채보를 Del → [삭제]로 지우고, 같은 프레임(ForceRebuildLayoutImmediate 직후)과 다음 프레임에 + 줄이 묶음 맨 끝 · 화면에서도 마지막 줄 아래인지 본다. 완료 알림은 닫는다.
+    /// </summary>
+    /// <param name="expectedChartId">지운 뒤 고를 채보. null이면 + 줄</param>
+    private static IEnumerator DeleteChosenAndCheck(Canvas_SongSelect view, Popup_Confirm popup, int group, string label, string expectedChartId, StringBuilder log)
+    {
+        yield return Tap(Key.Delete);
+        Assert.AreSame(popup, GameManager.UI.TopPopup, label + ": 삭제 확인");
+        popup.ConfirmButton.onClick.Invoke();
+
+        // 같은 프레임: 지운 줄의 Destroy가 아직 끝나지 않은 때
+        RectTransform content = (RectTransform)view.SongGroupHeaders[group].transform.parent;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+        string order = GroupOrder(view, group);
+        string chosen = view.IsNewChartRowChosen ? "+ 줄" : view.ChosenChart.chartId;
+        log.Append($"| {label} | {chosen} | {order} | {IsAddRowLast(view, group)} |\n");
+        if (expectedChartId == null) Assert.IsTrue(view.IsNewChartRowChosen, label + ": + 줄 선택");
+        else Assert.AreEqual(expectedChartId, view.ChosenChart.chartId, label + ": 고른 줄");
+        AssertAddRowLast(view, group, label + " (같은 프레임)");
+
+        yield return null;
+        AssertAddRowLast(view, group, label + " (다음 프레임)");
+        Assert.AreSame(popup, GameManager.UI.TopPopup, label + ": 완료 알림");
+        popup.OnCancelRequested();
+        yield return WaitRealtime(GameConstants.UI.TransitionSeconds + 0.05f);
+        Assert.IsFalse(GameManager.UI.HasOpenPopup);
+    }
+
+    /// <summary>곡 묶음 자식 (머리 줄 다음 ~ 다음 곡 머리 줄 앞)</summary>
+    private static List<Transform> GroupChildren(Canvas_SongSelect view, int group)
+    {
+        Transform header = view.SongGroupHeaders[group].transform;
+        Transform content = header.parent;
+        List<Transform> children = new List<Transform>();
+        for (int i = header.GetSiblingIndex() + 1; i < content.childCount; i++)
+        {
+            Transform child = content.GetChild(i);
+            if (child.GetComponent<SongGroupHeader>() != null) break;
+            children.Add(child);
+        }
+        return children;
+    }
+
+    /// <summary>묶음 순서 문자열: 오브젝트 이름(채보 이름), 꺼진 자식은 [꺼짐]</summary>
+    private static string GroupOrder(Canvas_SongSelect view, int group)
+    {
+        List<string> names = new List<string>();
+        foreach (Transform child in GroupChildren(view, group))
+        {
+            Btn_MyChartItem row = child.GetComponent<Btn_MyChartItem>();
+            string name = row != null && row.Chart != null ? $"{child.name}({row.Chart.chartName})" : child.name;
+            names.Add(child.gameObject.activeSelf ? name : name + "[꺼짐]");
+        }
+        return string.Join(" · ", names);
+    }
+
+    private static bool IsAddRowLast(Canvas_SongSelect view, int group)
+    {
+        List<Transform> children = GroupChildren(view, group);
+        return children.Count > 0 && children[children.Count - 1] == view.NewChartRow.transform;
+    }
+
+    /// <summary>+ 줄이 묶음 자식 맨 끝이고, 꺼진 자식이 묶음 안에 없고, 화면에서도 마지막 채보 줄(없으면 머리 줄)보다 아래</summary>
+    private static void AssertAddRowLast(Canvas_SongSelect view, int group, string message)
+    {
+        List<Transform> children = GroupChildren(view, group);
+        Assert.IsTrue(IsAddRowLast(view, group), message + ": + 줄이 묶음 맨 끝 — " + GroupOrder(view, group));
+        Assert.IsTrue(view.NewChartRow.gameObject.activeSelf, message + ": + 줄 보임");
+        foreach (Transform child in children) Assert.IsTrue(child.gameObject.activeSelf, message + ": 묶음 안에 꺼진 줄이 남아 있음 — " + child.name);
+        Transform above = children.Count >= 2 ? children[children.Count - 2] : view.SongGroupHeaders[group].transform;
+        Assert.Less(CanvasCenter(view, (RectTransform)above).y, CanvasCenter(view, (RectTransform)view.NewChartRow.transform).y, message + ": 화면에서도 + 줄이 아래");
+    }
+
     // ───── D2 키 안내 · 설정 · 편집 ─────
 
     [UnityTest]
@@ -542,7 +681,10 @@ public class SongSelectDeletePlayTests
     private static bool ChartFileExists(string chartId) => File.Exists(ChartRepository.GetChartPath(TestCharts.OfficialSongId, chartId, ChartType.Custom));
 
     /// <summary>테스트 채보 (테스트 곡, 노트 하나). 이름 "삭제 테스트 n"</summary>
-    private static void SaveChart(string chartId)
+    private static void SaveChart(string chartId) => SaveChart(chartId, "삭제 테스트 " + chartId.Substring(ChartIdPrefix.Length));
+
+    /// <summary>테스트 채보 (테스트 곡, 노트 하나), 이름을 정해서</summary>
+    private static void SaveChart(string chartId, string chartName)
     {
         ChartData chart = new ChartData
         {
@@ -550,7 +692,7 @@ public class SongSelectDeletePlayTests
             chartId = chartId,
             songId = TestCharts.OfficialSongId,
             type = ChartData.TypeCustom,
-            chartName = "삭제 테스트 " + chartId.Substring(ChartIdPrefix.Length),
+            chartName = chartName,
             keyCount = GameConstants.Editor.LaneCount,
             level = 3,
             timingPoints = new List<TimingPointData> { new TimingPointData { beat = 0f, bpm = 150.61f } },

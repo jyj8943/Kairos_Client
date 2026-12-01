@@ -37,10 +37,16 @@ public static class ChartRepository
     /// </summary>
     public static string GetRootFolder(ChartType type)
     {
-        return type == ChartType.Official
-            ? Path.Combine(Application.dataPath, GameConstants.Chart.ResourcesFolder, GameConstants.Chart.OfficialResourcesFolder)
-            : Path.Combine(Application.persistentDataPath, GameConstants.Chart.CustomFolder);
+        if (type == ChartType.Official)
+            return Path.Combine(Application.dataPath, GameConstants.Chart.ResourcesFolder, GameConstants.Chart.OfficialResourcesFolder);
+        return !string.IsNullOrEmpty(CustomRootOverride) ? CustomRootOverride : Path.Combine(Application.persistentDataPath, GameConstants.Chart.CustomFolder);
     }
+
+    /// <summary>
+    /// 테스트 전용: 나만의 채보 최상위 폴더를 바꾼다 (null이면 persistentDataPath/MyCharts).
+    /// 실제 사용자 채보가 섞이지 않은 목록이 필요한 PlayMode 테스트가 임시 폴더를 넣고, 끝나면 null로 되돌린다. 게임 코드는 쓰지 않는다.
+    /// </summary>
+    public static string CustomRootOverride { get; set; }
 
     /// <summary>
     /// 곡 하나의 채보 폴더.

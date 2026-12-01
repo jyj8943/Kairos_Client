@@ -128,6 +128,57 @@ public class SongSelectDeleteTests
         Assert.AreEqual(expected, MyChartListNavigator.ChartAfterDelete(countBefore, deleted));
     }
 
+    // ───── + 줄 위치 (12/1 고침: 지운 직후 + 줄이 마지막 채보 줄 위에 끼던 문제) ─────
+
+    [TestCase(3, 9, 4, TestName = "AddRowIndex_AfterAnchor_WhenAddRowBelow")]
+    [TestCase(3, 4, 4, TestName = "AddRowIndex_AlreadyRightAfter_Stays")]
+    [TestCase(3, 0, 3, TestName = "AddRowIndex_AddRowAbove_OneLess")]
+    [TestCase(0, 5, 1, TestName = "AddRowIndex_HeaderOnly_RightAfterHeader")]
+    public void AddRowSiblingIndex(int anchor, int addRow, int expected)
+    {
+        Assert.AreEqual(expected, MyChartListNavigator.AddRowSiblingIndex(anchor, addRow));
+    }
+
+    /// <summary>
+    /// 실제 Transform으로: 꺼진 채 부모에 남은 줄(프레임 끝에 지워질 줄)이 있어도 + 줄이 기준 줄 바로 다음에 놓인다.
+    /// 예전 셈(머리 줄 + 채보 수 + 1)이면 + 줄이 마지막 채보 줄 위에 끼는 배치.
+    /// </summary>
+    [Test]
+    public void AddRowSiblingIndex_WithLeftoverInactiveRow_PlacesAfterLastRow()
+    {
+        GameObject parent = new GameObject("Content");
+        try
+        {
+            Transform header = new GameObject("Header").transform; header.SetParent(parent.transform);
+            Transform deleted = new GameObject("Deleted").transform; deleted.SetParent(parent.transform);
+            Transform rowA = new GameObject("RowA").transform; rowA.SetParent(parent.transform);
+            Transform rowB = new GameObject("RowB").transform; rowB.SetParent(parent.transform);
+            Transform nextHeader = new GameObject("NextHeader").transform; nextHeader.SetParent(parent.transform);
+            Transform addRow = new GameObject("AddRow").transform; addRow.SetParent(parent.transform);
+            deleted.gameObject.SetActive(false);
+
+            // 예전 셈: 머리 줄 0 + 남은 채보 2 + 1 = 3 (+ 줄이 뒤에 있으니 그대로) → RowB 앞
+            Assert.AreEqual(3, header.GetSiblingIndex() + 2 + 1, "예전 셈은 RowB(3) 자리");
+
+            addRow.SetSiblingIndex(MyChartListNavigator.AddRowSiblingIndex(rowB.GetSiblingIndex(), addRow.GetSiblingIndex()));
+            Assert.AreEqual(rowB.GetSiblingIndex() + 1, addRow.GetSiblingIndex(), "+ 줄 = 마지막 채보 줄 바로 다음");
+            Assert.AreEqual(nextHeader.GetSiblingIndex() - 1, addRow.GetSiblingIndex(), "다음 곡 머리 줄 바로 앞");
+
+            // + 줄이 앞(다른 곡 묶음)에서 내려오는 경우
+            addRow.SetSiblingIndex(0);
+            addRow.SetSiblingIndex(MyChartListNavigator.AddRowSiblingIndex(rowB.GetSiblingIndex(), addRow.GetSiblingIndex()));
+            Assert.AreEqual(rowB.GetSiblingIndex() + 1, addRow.GetSiblingIndex(), "위에서 내려와도 마지막 채보 줄 바로 다음");
+
+            // 채보가 없으면 머리 줄 바로 다음
+            addRow.SetSiblingIndex(MyChartListNavigator.AddRowSiblingIndex(nextHeader.GetSiblingIndex(), addRow.GetSiblingIndex()));
+            Assert.AreEqual(nextHeader.GetSiblingIndex() + 1, addRow.GetSiblingIndex(), "머리 줄 바로 다음");
+        }
+        finally
+        {
+            Object.DestroyImmediate(parent);
+        }
+    }
+
     // ───── 파일 삭제 ─────
 
     private string WriteChart(string songId, string chartId)

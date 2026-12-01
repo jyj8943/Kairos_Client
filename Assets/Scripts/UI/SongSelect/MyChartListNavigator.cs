@@ -140,6 +140,19 @@ public class MyChartListNavigator
     }
 
     /// <summary>
+    /// "+ 새 채보 생성" 줄을 놓을 sibling index (순수 함수, 12/1): 기준 줄(그 곡 묶음의 마지막 채보 줄, 채보가 없으면 머리 줄) 바로 다음.
+    /// 줄 수를 세지 않고 실제 기준 줄 위치로 정하므로, 같은 부모에 아직 남아 있는 다른 자식(프레임 끝에 사라질 줄 등)이 있어도 어긋나지 않는다.
+    /// Transform.SetSiblingIndex는 자기를 뺀 뒤 끼우므로, + 줄이 기준 줄보다 앞에 있으면 기준 줄이 한 칸 당겨진 만큼 하나 덜 간다.
+    /// </summary>
+    /// <param name="anchorIndex">기준 줄의 지금 sibling index</param>
+    /// <param name="addRowIndex">+ 줄의 지금 sibling index</param>
+    /// <returns>SetSiblingIndex에 넘길 값</returns>
+    public static int AddRowSiblingIndex(int anchorIndex, int addRowIndex)
+    {
+        return addRowIndex < anchorIndex ? anchorIndex : anchorIndex + 1;
+    }
+
+    /// <summary>
     /// 곡 선택에 들어왔을 때 처음 고를 정지점 (곡 선택 진입 데이터, 순수 함수).
     /// - songId가 목록에 있고 chartId가 그 곡의 채보면 그 채보 줄
     /// - songId가 있고 chartId가 없으면(새 채보를 저장하지 않고 나감) 그 곡의 + 줄
