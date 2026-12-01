@@ -608,6 +608,35 @@ public static class GameConstants
         /// <summary>에디터 곡 BPM 구간으로 되돌리기: {0} 곡 BPM 구간 수, {1} 곡 시작 BPM</summary>
         public const string BpmResetMessageFormat = "편집한 BPM 구간을 모두 지우고 곡의 BPM 구간({0}개, 시작 {1})으로 되돌리시겠습니까?";
         public const string BpmResetLabel = "되돌리기";
+
+        /// <summary>
+        /// 곡 선택 나만의 채보 삭제 (12/1, Del · 휴지통): {0} 「채보 이름」(말줄임), {1} 곡 제목, {2} 레벨, {3} 위험 빨강(UITheme.danger, RRGGBB).
+        /// 본문 2줄(물음 · 「채보 이름」) | 보조 2줄(곡 제목 · Lv / 빨간 경고). 보조 문구는 마지막 SubSeparator 뒤라 채보 이름에 '|'가 있어도 나뉘지 않는다.
+        /// </summary>
+        public const string DeleteChartMessageFormat = "이 채보를 삭제하시겠습니까?\n{0}|{1} · Lv. {2}\n<color=#{3}>삭제한 채보와 기록은 되돌릴 수 없습니다.</color>";
+        public const string DeleteChartLabel = "삭제";
+        public const bool DeleteChartIsDanger = true;
+
+        /// <summary>채보 삭제 완료 알림 (GameManager.UI.Alert): {0} 「채보 이름」(말줄임)</summary>
+        public const string DeleteChartDoneFormat = "채보를 삭제했습니다.\n{0}";
+
+        /// <summary>채보 삭제 실패 알림 (파일을 지우지 못해 아무것도 지우지 않은 상태)</summary>
+        public const string DeleteChartFailed = "채보를 삭제하지 못했습니다.";
+
+        /// <summary>채보 이름 한 줄: 「」로 감싸고, 본문 글꼴(21 굵게)로 잰 폭이 이 값을 넘으면 「…」 안에서 줄인다 (TextEllipsisRules)</summary>
+        public const string ChartNameOpen = "「";
+        public const string ChartNameClose = "」";
+        public const string Ellipsis = "…";
+        public const float ChartNameMaxWidth = 480f;
+
+        /// <summary>사용자가 지은 이름(채보 이름)을 TMP 서식 태그로 읽지 않게 감싸는 태그</summary>
+        public const string NoParseOpen = "<noparse>";
+        public const string NoParseClose = "</noparse>";
+
+        /// <summary>알림 모드 (GameManager.UI.Alert): [확인] 하나, 폭 520 · 확인 버튼 폭 240, 성공이면 "!" 대신 하늘색 체크</summary>
+        public const string AlertLabel = "확인";
+        public const float AlertWidth = 520f;
+        public const float AlertButtonWidth = 240f;
     }
 
     /// <summary>인게임 일시정지 메뉴 (기획서 3-7 ③, 2-1 재개 3초 카운트다운)</summary>
@@ -679,11 +708,8 @@ public static class GameConstants
         public const string Move = "이동";
         public const string Select = "선택";
         public const string Quit = "종료";
-        public const string Song = "곡";
-        public const string Difficulty = "난이도";
         public const string Chart = "채보";
         public const string Tab = "탭";
-        public const string Start = "시작";
         public const string ToTitle = "타이틀";
         public const string Resume = "계속";
         public const string Retry = "다시 하기";
@@ -692,13 +718,27 @@ public static class GameConstants
         public const string PrevNextSong = "이전 · 다음 곡";
         public const string TabSwitch = "공식 ↔ 나만의 채보";
 
-        /// <summary>나만의 채보 탭 키 안내 (↑↓ 채보 · 새 채보 줄 · ←→ 이전 · 다음 곡 묶음 · E 편집)</summary>
-        public const string MyChartVertical = "채보 · 새 채보 줄";
-        public const string PrevNextSongGroup = "이전 · 다음 곡 묶음";
-        public const string Edit = "편집";
+        /// <summary>
+        /// 곡 선택 키 안내 (12/1 개편, 와이어프레임 24): 공통 키(ESC 타이틀 · F1 설정 · Tab 공식 ↔ 나만의 채보)를 앞에, 탭마다 다른 키를 뒤에.
+        /// 공식 = ↑↓ 곡 이동 · ←→ 난이도 변경, 나만의 채보 = ↑↓ 채보 이동 · ←→ 곡 변경 · Del 삭제(채보 줄일 때만).
+        /// Enter 시작 · E 편집은 시작 · 편집 버튼에 키가 보여 키 안내 줄에서 뺀다.
+        /// </summary>
+        public const string Settings = "설정";
+        public const string SongMove = "곡 이동";
+        public const string ChartListMove = "채보 이동";
+        public const string DifficultyChange = "난이도 변경";
+        public const string SongChange = "곡 변경";
+        public const string Delete = "삭제";
+        public const string SettingsKeyFallback = "F1";
         public const string EditKeyFallback = "E";
-        public const string StartId = "start";
-        public const string EditId = "edit";
+        public const string DeleteKeyFallback = "Del";
+
+        /// <summary>Input System 표시 이름 "Delete"는 키 칩에서 "Del"로 줄인다 (KeyGuideBar.ShortKeyName)</summary>
+        public const string DeleteDisplayName = "Delete";
+
+        /// <summary>알림 팝업 키 안내 (Enter 확인 · ESC 닫기)</summary>
+        public const string AlertConfirm = "확인";
+        public const string AlertClose = "닫기";
 
         /// <summary>새 채보 팝업 키 안내 (↑↓ 항목 · ←→ 레벨 · 버튼 · Enter 결정 · ESC 취소)</summary>
         public const string NewChartItem = "항목";
@@ -720,8 +760,6 @@ public static class GameConstants
         public const string TabKeyFallback = "Tab";
 
         /// <summary>이름을 바꾸는 항목의 ID (KeyGuideBar.SetLabel)</summary>
-        public const string ChartMoveId = "chartMove";
-        public const string VerticalMoveId = "verticalMove";
         public const string ReturnId = "return";
         public const string BackId = "back";
     }
@@ -1379,6 +1417,24 @@ public static class GameConstants
         public const string StartLabelEn = "START";
         public const string NewChartStartLabel = "새 채보 생성";
         public const string NewChartStartLabelEn = "NEW";
+
+        /// <summary>
+        /// 편집 버튼 Btn_Edit (12/1, 와이어프레임 24): 시작 버튼 왼쪽 간격 18, 폭 188 (시작 버튼과 같은 높이). [E] 키 칩 + "편집" 22 + "EDIT" 13.
+        /// 나만의 채보 탭에서 채보 줄을 골랐을 때만 보인다.
+        /// </summary>
+        public const string EditLabel = "편집";
+        public const string EditLabelEn = "EDIT";
+        public const float EditButtonWidth = 188f;
+        public const float EditButtonGap = 18f;
+
+        /// <summary>
+        /// 채보 삭제 휴지통 버튼 Btn_DeleteChart (12/1): 지름 38 · 모서리 9, 중심 x 1876(화면 오른쪽에서 44), y는 대상 채보 줄 가운데.
+        /// 고른 채보 줄(마우스를 올린 채보 줄이 있으면 그 줄)에 보이고, 줄이 목록 보이는 칸 밖으로 스크롤되면 숨긴다.
+        /// </summary>
+        public const float DeleteButtonRightOffset = 44f;
+
+        /// <summary>휴지통 버튼 누르기 칸을 줄 쪽으로 넓히는 폭 (줄 → 버튼으로 마우스를 옮기는 사이에 버튼이 숨지 않게)</summary>
+        public const float DeleteButtonHitPadding = 20f;
 
         /// <summary>빈 상태 문구</summary>
         public const string OfficialEmpty = "공식 채보가 없습니다";

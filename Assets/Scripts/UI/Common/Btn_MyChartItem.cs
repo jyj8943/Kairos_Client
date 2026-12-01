@@ -10,9 +10,10 @@ using UnityEngine.UI;
 /// - 키보드·마우스로 선택되면 곧바로 그 채보를 고른다 (SetSelectCallback). 고른 채보는 왼쪽 막대(selectBar)와 바탕 칠(rowTint 16%)이 CUSTOM 보라 (SetAccent, 11/25).
 /// - ↑↓는 EventSystem의 Navigate(이동 이벤트)를 받아 넘긴다 (SetMoveCallback): 정지점에 + 줄이 끼어 있고 + 줄은 하나를 옮겨 쓰므로
 ///   Selectable 내비게이션 대신 곡 선택이 MyChartListNavigator로 다음 정지점을 정한다. ←→ 이동 이벤트는 무시한다 (곡 묶음 이동은 SongSelect 맵 액션).
+/// - 마우스를 올리고 내리면 알린다 (SetHoverCallback, 12/1): 곡 선택이 휴지통 버튼(Btn_DeleteChart)을 그 줄 옆에 둔다. 마우스 올림은 고르기가 아니다.
 /// </summary>
 [RequireComponent(typeof(Button))]
-public class Btn_MyChartItem : MonoBehaviour, ISelectHandler, IMoveHandler
+public class Btn_MyChartItem : MonoBehaviour, ISelectHandler, IMoveHandler, IPointerEnterHandler, IPointerExitHandler
 {
     [SerializeField] private Image background;
     [SerializeField] private TMP_Text chartNameText;
@@ -32,6 +33,7 @@ public class Btn_MyChartItem : MonoBehaviour, ISelectHandler, IMoveHandler
     private Action<ChartData> onChosen;
     private Action<ChartData> onSelected;
     private Action<int> onMove;
+    private Action<Btn_MyChartItem, bool> onHover;
     private bool isChosen;
     private Color accent;
 
@@ -86,6 +88,12 @@ public class Btn_MyChartItem : MonoBehaviour, ISelectHandler, IMoveHandler
         this.onMove = onMove;
     }
 
+    /// <summary>마우스를 올리면(true) · 내리면(false) 부를 콜백</summary>
+    public void SetHoverCallback(Action<Btn_MyChartItem, bool> onHover)
+    {
+        this.onHover = onHover;
+    }
+
     /// <summary>최고 랭크 이미지를 채운다. 기록이 없으면 빈칸.</summary>
     public void SetRecord(ChartRecordData record)
     {
@@ -135,6 +143,16 @@ public class Btn_MyChartItem : MonoBehaviour, ISelectHandler, IMoveHandler
     {
         if (eventData.moveDir == MoveDirection.Up) onMove?.Invoke(-1);
         else if (eventData.moveDir == MoveDirection.Down) onMove?.Invoke(1);
+    }
+
+    public void OnPointerEnter(PointerEventData eventData)
+    {
+        onHover?.Invoke(this, true);
+    }
+
+    public void OnPointerExit(PointerEventData eventData)
+    {
+        onHover?.Invoke(this, false);
     }
 
     private void OnDestroy()

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 /// <summary>
 /// 화면 아래쪽 키 안내 줄 (기획서 2-6). 타이틀·곡 선택·일시정지·결과가 같은 프리팹(Prefabs/Common/KeyGuideBar)을 쓴다.
@@ -89,6 +90,29 @@ public class KeyGuideBar : MonoBehaviour
         return false;
     }
 
+    /// <summary>
+    /// 이름 글자 폭 (항목 틀의 Txt_KeyLabel 글꼴 · 크기로 TMP GetPreferredValues). 여러 문구 중 긴 쪽으로 최소 폭(WithMinLabelWidth)을 정할 때 쓴다. 틀이 없으면 0.
+    /// </summary>
+    public float MeasureLabelWidth(string label)
+    {
+        if (itemTemplate == null) return 0f;
+        Transform labelTemplate = itemTemplate.Find(GameConstants.KeyGuide.KeyLabelName);
+        TMP_Text text = labelTemplate != null ? labelTemplate.GetComponent<TMP_Text>() : null;
+        return text != null ? text.GetPreferredValues(label ?? string.Empty).x : 0f;
+    }
+
+    /// <summary>보이는 항목의 RectTransform (왼쪽부터, 확인용). 범위 밖이면 null</summary>
+    public RectTransform GetVisibleItem(int index)
+    {
+        int visible = 0;
+        foreach (ItemView item in items)
+        {
+            if (item.root == null || !item.root.activeSelf) continue;
+            if (visible++ == index) return (RectTransform)item.root.transform;
+        }
+        return null;
+    }
+
     /// <summary>ID가 같은 항목의 지금 이름 (확인용, 없으면 null)</summary>
     public string GetLabel(string id)
     {
@@ -148,6 +172,8 @@ public class KeyGuideBar : MonoBehaviour
             case "Left Control":
             case "Right Control":
                 return "Ctrl";
+            case GameConstants.KeyGuide.DeleteDisplayName:
+                return GameConstants.KeyGuide.DeleteKeyFallback;
             default:
                 return displayName;
         }
@@ -171,6 +197,13 @@ public class KeyGuideBar : MonoBehaviour
         Transform keyCap = root.transform.Find(GameConstants.KeyGuide.KeyCapName);
         view.label = root.transform.Find(GameConstants.KeyGuide.KeyLabelName).GetComponent<TMP_Text>();
         view.label.text = entry.Label ?? string.Empty;
+        if (entry.MinLabelWidth > 0f)
+        {
+            // 이름 칸 최소 폭: 레이아웃이 min과 preferred 중 큰 쪽을 쓰므로 짧은 문구도 이 폭을 차지한다 (글자는 왼쪽 정렬)
+            LayoutElement layout = view.label.GetComponent<LayoutElement>();
+            if (layout == null) layout = view.label.gameObject.AddComponent<LayoutElement>();
+            layout.minWidth = entry.MinLabelWidth;
+        }
 
         // 키 모양 박스: 틀에 있는 하나를 첫 키로 쓰고, 키가 더 있으면 복제해 이름 앞에 둔다
         for (int i = 0; i < entry.Keys.Count; i++)
@@ -195,6 +228,8 @@ public class KeyGuideBar : MonoBehaviour
         foreach (ItemView item in items)
         {
             if (item.root == null) continue;
+            // Destroy는 프레임 끝에 지우므로 먼저 꺼서 이번 프레임 레이아웃에서 빠지게 한다 (다시 Init할 때 옛 항목이 같이 보이지 않게)
+            item.root.SetActive(false);
             if (Application.isPlaying) Destroy(item.root);
             else DestroyImmediate(item.root);
         }

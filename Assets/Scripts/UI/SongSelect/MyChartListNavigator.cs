@@ -126,6 +126,20 @@ public class MyChartListNavigator
     }
 
     /// <summary>
+    /// 채보를 지운 뒤 고를 채보 (순수 함수, 12/1 곡 선택 Del): 같은 곡의 다음 채보 → 없으면 이전 채보 → 없으면 -1 (그 곡의 + 새 채보 줄).
+    /// </summary>
+    /// <param name="chartCountBefore">지우기 전 그 곡의 채보 수</param>
+    /// <param name="deletedChartInGroup">지운 채보의 묶음 안 순번 (지우기 전)</param>
+    /// <returns>지운 뒤 목록의 묶음 안 순번. + 줄이면 -1</returns>
+    public static int ChartAfterDelete(int chartCountBefore, int deletedChartInGroup)
+    {
+        int remaining = chartCountBefore - 1;
+        if (remaining <= 0 || deletedChartInGroup < 0 || deletedChartInGroup >= chartCountBefore) return -1;
+        // 다음 채보는 지운 자리로 당겨진다. 마지막 채보를 지웠으면 이전 채보
+        return deletedChartInGroup < remaining ? deletedChartInGroup : remaining - 1;
+    }
+
+    /// <summary>
     /// 곡 선택에 들어왔을 때 처음 고를 정지점 (곡 선택 진입 데이터, 순수 함수).
     /// - songId가 목록에 있고 chartId가 그 곡의 채보면 그 채보 줄
     /// - songId가 있고 chartId가 없으면(새 채보를 저장하지 않고 나감) 그 곡의 + 줄

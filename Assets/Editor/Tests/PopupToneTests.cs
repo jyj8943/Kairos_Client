@@ -60,8 +60,8 @@ public class PopupToneTests
             if (field.FieldType == typeof(bool) && field.Name.EndsWith("IsDanger")) flags[field.Name] = (bool)field.GetValue(null);
         }
 
-        Assert.AreEqual(8, flags.Count, "확인 팝업 사용처 8곳");
-        HashSet<string> danger = new HashSet<string> { "QuitIsDanger", "InGameExitIsDanger", "EditorExitIsDanger", "BpmSectionRemoveIsDanger" };
+        Assert.AreEqual(9, flags.Count, "확인 팝업 사용처 9곳 (12/1 곡 선택 채보 삭제 추가)");
+        HashSet<string> danger = new HashSet<string> { "QuitIsDanger", "InGameExitIsDanger", "EditorExitIsDanger", "BpmSectionRemoveIsDanger", "DeleteChartIsDanger" };
         foreach (KeyValuePair<string, bool> pair in flags)
             Assert.AreEqual(danger.Contains(pair.Key), pair.Value, pair.Key);
     }

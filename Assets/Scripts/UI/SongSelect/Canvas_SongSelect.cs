@@ -27,8 +27,17 @@ using UnityEngine.UI;
 ///   배속은 진입 데이터에 값이 있을 때만 그 값, 없으면 저장된 마지막 배속 (ResolveStartSpeed).
 /// - 곡 미리 듣기 (11/25): 들어오면(OnEnter) 고른 곡을 바로, 곡을 바꾸면 고른 순간 앞 곡을 줄이고 0.3초 뒤에 시작한다 (SongPreviewSelector → SoundManager.PlayPreview). 같은 곡 안에서 난이도 · 탭 · 채보 줄을 바꾸면 이어서 재생하고,
 ///   팝업이 열려도 계속 재생한다. 떠나기 시작하면(SetLeaving) 0.3초 페이드 아웃, OnExit에서 남아 있으면 바로 멈춘다.
-/// - 조작 (기획서 2-6): Tab 탭 전환, 1 / 2 배속(꾹 누르면 KeyRepeat로 계속), Enter 시작(+ 줄이면 새 채보 팝업), E 편집(나만의 채보 탭 채보 줄), ESC 타이틀(UIManager → SongSelectScene.OnBack).
+/// - 조작 (기획서 2-6): Tab 탭 전환, 1 / 2 배속(꾹 누르면 KeyRepeat로 계속), Enter 시작(+ 줄이면 새 채보 팝업), E 편집(나만의 채보 탭 채보 줄), ESC 타이틀(UIManager → SongSelectScene.OnBack),
+///   F1 설정 창(12/1), Del 채보 삭제(12/1, 나만의 채보 탭 채보 줄).
 ///   팝업이 열려 있으면 키보드 단축키는 동작하지 않는다 (GameManager.UI.HasOpenPopup). 마우스로 곡·난이도·채보 클릭, 시작 버튼, 휠 스크롤.
+///   설정 창이 열려 있어도 미리 듣기는 계속된다 (음악 음량을 바로 들으며 조절).
+/// - 버튼 (12/1, 와이어프레임 24): 오른쪽 위 톱니 Btn_Settings(= F1), 시작 버튼 왼쪽 편집 Btn_Edit(= E, 채보 줄일 때만 보임),
+///   채보 줄 옆 휴지통 Btn_DeleteChart(= Del, 마우스를 올린 채보 줄 · 없으면 고른 채보 줄 옆, 스크롤을 따라감).
+/// - 채보 삭제 (12/1): 확인(GameManager.UI.Confirm, 위험 빨강 · 처음 선택 취소) → 파일 삭제(ChartRepository.TryDeleteCustom) → 기록 · 마지막 선택 정리
+///   → 목록 갱신(곡 머리 줄 채보 수 · 위쪽 숫자 · 왼쪽 정보) · 선택(같은 곡 다음 → 이전 → + 줄, MyChartListNavigator.ChartAfterDelete) → 완료 알림(GameManager.UI.Alert).
+///   파일을 못 지우면 아무것도 지우지 않고 경고 로그 + 실패 알림.
+/// - 키 안내 줄 (12/1): ESC 타이틀 · F1 설정 · Tab 공식 ↔ 나만의 채보 · ↑↓ 곡 / 채보 이동 · ←→ 난이도 / 곡 변경 · Del 삭제(채보 줄일 때만).
+///   ↑↓ 이름 칸은 두 문구 중 긴 폭으로 고정해 ←→ 시작 위치가 모든 상태에서 같다. 상태(공식 / 채보 줄 / + 줄)가 바뀔 때만 다시 만든다.
 /// - 키보드 선택(EventSystem)은 항상 지금 탭의 고른 항목(곡 / 채보)에 둔다. 마우스로 다른 것을 누르면 다음 프레임에 되돌린다.
 /// - UI 효과음 (11/29): 이 화면은 버튼에 UIButtonSound를 붙이지 않고, 상태가 실제로 바뀐 처리 함수 한 곳에서 낸다 (한 동작 한 소리).
 ///   이동(PlayMoveSound): 탭 전환(키 · 탭 클릭) · 난이도 전환(←→ · 난이도 탭 클릭) · 곡 고르기(↑↓ · 클릭, OnSongChosen) · 정지점 고르기(↑↓ · ←→ 곡 묶음 · 클릭, ChooseStop) · 배속 값 변경.
@@ -163,6 +172,18 @@ public class Canvas_SongSelect : UIBase
     [SerializeField] private InputActionReference startAction;
     [Tooltip("SongSelect/EditChart (E): 나만의 채보 탭 채보 줄을 에디터로")]
     [SerializeField] private InputActionReference editChartAction;
+    [Tooltip("SongSelect/OpenSettings (F1): 설정 창")]
+    [SerializeField] private InputActionReference openSettingsAction;
+    [Tooltip("SongSelect/DeleteChart (Delete): 나만의 채보 탭 채보 줄 삭제")]
+    [SerializeField] private InputActionReference deleteChartAction;
+
+    [Header("설정 · 편집 · 삭제 버튼 (12/1)")]
+    [Tooltip("오른쪽 위 톱니 (Btn_Settings) = F1")]
+    [SerializeField] private Btn_Settings settingsButton;
+    [Tooltip("하단 바 시작 버튼 왼쪽 (Img_BottomBar/Btn_Edit) = E")]
+    [SerializeField] private Btn_Edit editButton;
+    [Tooltip("채보 줄 옆 휴지통 (MyChartPanel/Btn_DeleteChart) = Del")]
+    [SerializeField] private Btn_DeleteChart deleteChartButton;
 
     private readonly List<Btn_SongItem> songItems = new List<Btn_SongItem>();
     private readonly Dictionary<string, SongData> songsById = new Dictionary<string, SongData>();
@@ -197,6 +218,16 @@ public class Canvas_SongSelect : UIBase
 
     private bool isInputEnabled;
     private bool isLeaving;
+
+    /// <summary>키 안내 줄 상태: 공식 / 나만의 채보 채보 줄 / 나만의 채보 + 줄 · 채보 없음 (같은 상태면 다시 만들지 않는다)</summary>
+    private enum KeyGuideState { None, Official, CustomChart, CustomOther }
+    private KeyGuideState keyGuideState = KeyGuideState.None;
+
+    /// <summary>마우스를 올린 채보 줄 (없으면 null)</summary>
+    private Btn_MyChartItem hoveredRow;
+
+    /// <summary>휴지통 버튼이 지금 붙어 있는 채보 줄 (숨김이면 null)</summary>
+    private Btn_MyChartItem deleteTargetRow;
 
     /// <summary>미리 듣기 시작 시점 (0.3초 지연 · 들어가기 전에는 기억만)</summary>
     private readonly SongPreviewSelector previewSelector = new SongPreviewSelector();
@@ -318,6 +349,9 @@ public class Canvas_SongSelect : UIBase
     {
         isLeaving = false;
         previewSelector.Reset();
+        keyGuideState = KeyGuideState.None;
+        hoveredRow = null;
+        deleteTargetRow = null;
 
         // 메뉴 화면 톤 (UITheme): 고정 그래픽(UIThemeColor)과 배경을 먼저 칠한다. 선택에 따라 바뀌는 색은 각 표시 함수가 칠한다
         UIThemeColor.ApplyAll(gameObject);
@@ -328,7 +362,8 @@ public class Canvas_SongSelect : UIBase
         ConnectSongNavigation();
         CreateMyChartList();
         AddButtonListeners();
-        InitKeyGuide();
+        InitActionButtons();
+        if (keyGuideBar == null) Debug.LogWarning($"{LogPrefix} keyGuideBar가 연결되지 않았습니다.", this);
 
         // 배속: 인게임·결과에서 돌아오면 넘겨받은 배속, 값이 없으면(타이틀·에디터에서 들어옴) PlayerData.json에 저장된 마지막 배속 (없으면 1.0)
         float savedSpeed = PlayerDataManager.HasInstance ? GameManager.PlayerData.LastScrollMultiplier : GameConstants.Play.DefaultScrollMultiplier;
@@ -422,28 +457,51 @@ public class Canvas_SongSelect : UIBase
         if (startKeyText != null) startKeyText.text = KeyGuideBar.GetKeyText(KeyGuideKey.FromAction(startAction, GameConstants.KeyGuide.EnterKey));
     }
 
-    /// <summary>
-    /// 키 안내 줄 (기획서 2-6, 배속 1 2는 배속 줄에 보여 여기에는 없다 11/25): 공식 탭 = ↑↓ 곡 · ←→ 난이도 · Tab 공식 ↔ 나만의 채보 · Enter 시작 · ESC 타이틀.
-    /// 나만의 채보 탭 = ↑↓ 채보 · 새 채보 줄 · ←→ 이전 · 다음 곡 묶음 · Tab · E 편집(채보 줄일 때만) · ESC 타이틀 (시작은 시작 버튼에 Enter가 보인다).
-    /// ↑↓ ←→는 한 액션으로 보이기 어려워 고정 글자, ESC는 UIManager(UI/Cancel)가 받아 고정 글자. 탭·고른 줄이 바뀌면 이름과 보이는 항목을 바꾼다 (RefreshKeyGuide).
-    /// </summary>
-    private void InitKeyGuide()
+    /// <summary>톱니 · 편집 · 휴지통 버튼에 함수를 연결하고 색을 칠한다 (12/1). 편집 · 휴지통은 고른 줄에 따라 RefreshChosenChart · LateUpdate가 보인다</summary>
+    private void InitActionButtons()
     {
-        if (keyGuideBar == null)
-        {
-            Debug.LogWarning($"{LogPrefix} keyGuideBar가 연결되지 않았습니다.", this);
-            return;
-        }
+        if (settingsButton != null) settingsButton.Init(OnClickSettings);
+        else Debug.LogWarning($"{LogPrefix} settingsButton이 연결되지 않았습니다.", this);
+        if (editButton != null) editButton.Init(KeyGuideBar.GetKeyText(KeyGuideKey.FromAction(editChartAction, GameConstants.KeyGuide.EditKeyFallback)), OnClickEdit);
+        else Debug.LogWarning($"{LogPrefix} editButton이 연결되지 않았습니다.", this);
+        if (deleteChartButton != null) deleteChartButton.Init(OnClickDeleteChart);
+        else Debug.LogWarning($"{LogPrefix} deleteChartButton이 연결되지 않았습니다.", this);
+    }
 
-        keyGuideBar.Init(new List<KeyGuideEntry>
+    /// <summary>지금 키 안내 줄 상태: 공식 / 나만의 채보 채보 줄 / 나만의 채보 + 줄 · 채보 없음</summary>
+    private KeyGuideState CurrentKeyGuideState
+    {
+        get
         {
-            new KeyGuideEntry(GameConstants.KeyGuide.Song, KeyGuideKey.Fixed(GameConstants.KeyGuide.UpDownKeys)).WithId(GameConstants.KeyGuide.VerticalMoveId),
-            new KeyGuideEntry(GameConstants.KeyGuide.Difficulty, KeyGuideKey.Fixed(GameConstants.KeyGuide.LeftRightKeys)).WithId(GameConstants.KeyGuide.ChartMoveId),
-            new KeyGuideEntry(GameConstants.KeyGuide.TabSwitch, KeyGuideKey.FromAction(switchTabAction)),
-            new KeyGuideEntry(GameConstants.KeyGuide.Start, KeyGuideKey.FromAction(startAction, GameConstants.KeyGuide.EnterKey)).WithId(GameConstants.KeyGuide.StartId),
-            new KeyGuideEntry(GameConstants.KeyGuide.Edit, KeyGuideKey.FromAction(editChartAction, GameConstants.KeyGuide.EditKeyFallback)).WithId(GameConstants.KeyGuide.EditId),
-            new KeyGuideEntry(GameConstants.KeyGuide.ToTitle, KeyGuideKey.Fixed(GameConstants.KeyGuide.EscKey))
-        });
+            if (currentTab == ChartType.Official) return KeyGuideState.Official;
+            return ChosenMyChart != null ? KeyGuideState.CustomChart : KeyGuideState.CustomOther;
+        }
+    }
+
+    /// <summary>
+    /// 키 안내 줄 항목 (기획서 2-6 · 와이어프레임 24, 12/1): 공통 ESC 타이틀 · F1 설정 · Tab 공식 ↔ 나만의 채보, 그 뒤 탭마다
+    /// 공식 = ↑↓ 곡 이동 · ←→ 난이도 변경 / 나만의 채보 = ↑↓ 채보 이동 · ←→ 곡 변경 (+ 채보 줄이면 Del 삭제).
+    /// 배속 1 2 · Enter 시작 · E 편집은 배속 줄 · 시작 버튼 · 편집 버튼에 키가 보여 넣지 않는다. ↑↓ ←→는 한 액션으로 보이기 어려워 고정 글자, ESC는 UIManager(UI/Cancel)가 받아 고정 글자.
+    /// ↑↓ 이름 칸은 "곡 이동" · "채보 이동" 중 긴 폭으로 고정한다 (←→ 시작 위치가 모든 상태에서 같게).
+    /// </summary>
+    private List<KeyGuideEntry> BuildKeyGuideEntries(KeyGuideState state)
+    {
+        bool isOfficial = state == KeyGuideState.Official;
+        float verticalWidth = Mathf.Ceil(Mathf.Max(keyGuideBar.MeasureLabelWidth(GameConstants.KeyGuide.SongMove),
+            keyGuideBar.MeasureLabelWidth(GameConstants.KeyGuide.ChartListMove)));
+
+        List<KeyGuideEntry> entries = new List<KeyGuideEntry>
+        {
+            new KeyGuideEntry(GameConstants.KeyGuide.ToTitle, KeyGuideKey.Fixed(GameConstants.KeyGuide.EscKey)),
+            new KeyGuideEntry(GameConstants.KeyGuide.Settings, KeyGuideKey.FromAction(openSettingsAction, GameConstants.KeyGuide.SettingsKeyFallback)),
+            new KeyGuideEntry(GameConstants.KeyGuide.TabSwitch, KeyGuideKey.FromAction(switchTabAction, GameConstants.KeyGuide.TabKeyFallback)),
+            new KeyGuideEntry(isOfficial ? GameConstants.KeyGuide.SongMove : GameConstants.KeyGuide.ChartListMove, KeyGuideKey.Fixed(GameConstants.KeyGuide.UpDownKeys))
+                .WithMinLabelWidth(verticalWidth),
+            new KeyGuideEntry(isOfficial ? GameConstants.KeyGuide.DifficultyChange : GameConstants.KeyGuide.SongChange, KeyGuideKey.Fixed(GameConstants.KeyGuide.LeftRightKeys))
+        };
+        if (state == KeyGuideState.CustomChart)
+            entries.Add(new KeyGuideEntry(GameConstants.KeyGuide.Delete, KeyGuideKey.FromAction(deleteChartAction, GameConstants.KeyGuide.DeleteKeyFallback)));
+        return entries;
     }
 
     /// <summary>
@@ -460,6 +518,8 @@ public class Canvas_SongSelect : UIBase
         SubscribeHold(speedDownAction, OnSpeedDownStarted, OnSpeedDownCanceled);
         Subscribe(startAction, OnStartKey);
         Subscribe(editChartAction, OnEditKey);
+        Subscribe(openSettingsAction, OnOpenSettingsKey);
+        Subscribe(deleteChartAction, OnDeleteChartKey);
         isInputEnabled = true;
     }
 
@@ -479,6 +539,8 @@ public class Canvas_SongSelect : UIBase
         UnsubscribeHold(speedDownAction, OnSpeedDownStarted, OnSpeedDownCanceled);
         Unsubscribe(startAction, OnStartKey);
         Unsubscribe(editChartAction, OnEditKey);
+        Unsubscribe(openSettingsAction, OnOpenSettingsKey);
+        Unsubscribe(deleteChartAction, OnDeleteChartKey);
         isInputEnabled = false;
     }
 
@@ -542,6 +604,73 @@ public class Canvas_SongSelect : UIBase
         if (selected != null && currentTab == ChartType.Custom && (selected.GetComponent<Btn_MyChartItem>() != null || selected.GetComponent<Btn_NewChart>() != null)) return;
 
         eventSystem.SetSelectedGameObject(target);
+    }
+
+    /// <summary>EventSystem이 마우스 올림 · 내림을 처리한 뒤 휴지통 버튼을 대상 줄 옆으로 옮긴다 (스크롤도 따라간다)</summary>
+    private void LateUpdate()
+    {
+        UpdateDeleteButton();
+    }
+
+    /// <summary>
+    /// 휴지통 버튼 대상 줄: 나만의 채보 탭에서 마우스를 올린 채보 줄, 없으면 고른 채보 줄. 마우스가 버튼 위에 있으면 지금 대상을 그대로 둔다.
+    /// 대상이 없거나 그 줄 가운데가 목록 보이는 칸 밖이면 숨긴다. 위치: 중심 x = 화면 오른쪽에서 44, y = 줄 가운데.
+    /// </summary>
+    private void UpdateDeleteButton()
+    {
+        if (deleteChartButton == null) return;
+
+        Btn_MyChartItem target = null;
+        if (currentTab == ChartType.Custom && myChartPanel.activeInHierarchy)
+        {
+            if (deleteChartButton.IsPointerOver && IsLiveRow(deleteTargetRow)) target = deleteTargetRow;
+            else if (IsLiveRow(hoveredRow)) target = hoveredRow;
+            else
+            {
+                ChartData chosen = ChosenMyChart;
+                MyChartStop stop = myChartNavigator.Get(chosenStop);
+                if (chosen != null && stop.ChartIndex >= 0 && stop.ChartIndex < myChartRows.Count) target = myChartRows[stop.ChartIndex];
+            }
+        }
+
+        if (target != null && !IsRowCenterInViewport((RectTransform)target.transform)) target = null;
+        deleteTargetRow = target;
+        deleteChartButton.SetShown(target != null);
+        if (target == null) return;
+
+        RectTransform button = (RectTransform)deleteChartButton.transform;
+        RectTransform parent = (RectTransform)button.parent;
+        RectTransform row = (RectTransform)target.transform;
+        Vector3 rowCenter = row.TransformPoint(row.rect.center);
+        Vector2 local = parent.InverseTransformPoint(rowCenter);
+        Vector3[] corners = worldCorners;
+        parent.GetWorldCorners(corners);
+        Vector2 rightTop = parent.InverseTransformPoint(corners[2]);
+        // 앵커 · 피벗과 상관없이 부모 기준 위치로 둔다 (x는 부모 오른쪽 끝에서 44 안쪽)
+        Vector3 world = parent.TransformPoint(new Vector2(rightTop.x - GameConstants.SongSelect.DeleteButtonRightOffset, local.y));
+        button.position = new Vector3(world.x, world.y, button.position.z);
+    }
+
+    /// <summary>아직 살아 있고 켜진 채보 줄이면 true (지운 줄은 꺼 둔 뒤 프레임 끝에 사라진다)</summary>
+    private static bool IsLiveRow(Btn_MyChartItem row)
+    {
+        return row != null && row.gameObject.activeInHierarchy;
+    }
+
+    /// <summary>줄 가운데가 나만의 채보 목록 보이는 칸(Viewport) 안이면 true</summary>
+    private bool IsRowCenterInViewport(RectTransform row)
+    {
+        RectTransform viewport = myChartScrollRect != null ? myChartScrollRect.viewport : null;
+        if (viewport == null) return true;
+        Vector2 center = viewport.InverseTransformPoint(row.TransformPoint(row.rect.center));
+        return viewport.rect.Contains(center);
+    }
+
+    /// <summary>채보 줄에 마우스를 올리고 내릴 때 (휴지통 버튼 대상)</summary>
+    private void OnMyChartHover(Btn_MyChartItem row, bool entered)
+    {
+        if (entered) hoveredRow = row;
+        else if (hoveredRow == row) hoveredRow = null;
     }
 
     /// <summary>지금 탭에서 키보드 선택을 둘 오브젝트 (공식: 고른 곡 항목, 나만의 채보: 고른 채보 줄 또는 + 줄)</summary>
@@ -677,18 +806,22 @@ public class Canvas_SongSelect : UIBase
     }
 
     /// <summary>
-    /// 키 안내 줄 이름·항목을 지금 탭과 고른 줄에 맞춘다: 공식 = ↑↓ 곡 · ←→ 난이도 · Enter 시작, 나만의 채보 = ↑↓ 채보 · 새 채보 줄 · ←→ 이전 · 다음 곡 묶음 · E 편집(채보 줄일 때만).
+    /// 키 안내 줄을 지금 탭과 고른 줄(공식 / 채보 줄 / + 줄 · 채보 없음)에 맞춘다. 상태가 같으면 다시 만들지 않는다 (깜박임 방지).
     /// </summary>
     private void RefreshKeyGuide()
     {
         if (keyGuideBar == null) return;
 
-        bool isOfficial = currentTab == ChartType.Official;
-        keyGuideBar.SetLabel(GameConstants.KeyGuide.VerticalMoveId, isOfficial ? GameConstants.KeyGuide.Song : GameConstants.KeyGuide.MyChartVertical);
-        keyGuideBar.SetLabel(GameConstants.KeyGuide.ChartMoveId, isOfficial ? GameConstants.KeyGuide.Difficulty : GameConstants.KeyGuide.PrevNextSongGroup);
-        keyGuideBar.SetVisible(GameConstants.KeyGuide.StartId, isOfficial);
-        keyGuideBar.SetVisible(GameConstants.KeyGuide.EditId, !isOfficial && ChosenMyChart != null);
+        KeyGuideState state = CurrentKeyGuideState;
+        if (state == keyGuideState) return;
+        keyGuideState = state;
+        keyGuideBar.Init(BuildKeyGuideEntries(state));
+        // 같은 프레임에 위치를 확인 · 표시할 수 있게 바로 배치한다
+        LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)keyGuideBar.transform);
     }
+
+    /// <summary>키 안내 줄을 마지막으로 만든 상태 이름 (확인용: Official / CustomChart / CustomOther)</summary>
+    public string KeyGuideStateName => keyGuideState.ToString();
 
     /// <summary>탭 모양 (UITheme): 고른 탭 = 포인트색 바탕 + 흰 글자, 고르지 않은 탭 = 패널색 + 보조 글자</summary>
     private static void SetTabVisual(Button tabButton, TMP_Text label, TMP_Text labelEn, bool chosen)
@@ -993,6 +1126,7 @@ public class Canvas_SongSelect : UIBase
                 row.Init(chart, OnMyChartClicked);
                 row.SetSelectCallback(OnMyChartSelected);
                 row.SetMoveCallback(MoveMyChartVertical);
+                row.SetHoverCallback(OnMyChartHover);
                 row.SetRecord(FindRecord(chart.chartId));
                 myChartRows.Add(row);
                 rows.Add(row);
@@ -1225,6 +1359,163 @@ public class Canvas_SongSelect : UIBase
         return true;
     }
 
+    /// <summary>편집 버튼 클릭 = E (같은 진입 함수)</summary>
+    private void OnClickEdit()
+    {
+        EditChosenChart();
+    }
+
+    // ───── 설정 (F1 · 톱니, 12/1) ─────
+
+    private void OnOpenSettingsKey(InputAction.CallbackContext context)
+    {
+        OpenSettings();
+    }
+
+    private void OnClickSettings()
+    {
+        OpenSettings();
+    }
+
+    /// <summary>
+    /// F1 · 톱니: 공용 설정 창을 연다 (GameManager.UI.OpenSettings). 팝업이 열려 있거나 · 씬 로딩 중이거나 · 곡 시작(떠나는) 중이면 무시한다.
+    /// 설정 창을 닫으면 UIPopup이 연 순간의 선택(고른 줄)으로 되돌리고, 다른 것이었으면 Update가 고른 줄로 되돌린다.
+    /// </summary>
+    /// <returns>열었으면 true</returns>
+    public bool OpenSettings()
+    {
+        if (IsShortcutBlocked) return false;
+        if (!GameManager.UI.OpenSettings()) return false;
+        PlayClickSound();
+        LogState("설정 열기");
+        return true;
+    }
+
+    // ───── 채보 삭제 (Del · 휴지통, 12/1) ─────
+
+    private void OnDeleteChartKey(InputAction.CallbackContext context)
+    {
+        RequestDeleteChart(null);
+    }
+
+    /// <summary>휴지통 클릭: 버튼이 붙어 있는 줄(마우스를 올린 줄 또는 고른 줄)을 지운다</summary>
+    private void OnClickDeleteChart()
+    {
+        RequestDeleteChart(deleteTargetRow);
+    }
+
+    /// <summary>
+    /// 삭제 확인 팝업을 연다 (GameManager.UI.Confirm, 위험 빨강 · 처음 선택 취소). 확인하면 DeleteChart.
+    /// 나만의 채보 탭 + 채보 줄 + 팝업 없음 + 로딩 · 떠나는 중 아님일 때만. 그 밖(공식 탭 · + 줄 · 곡 머리 줄)이면 아무 일도 없다 (소리 없음).
+    /// </summary>
+    /// <param name="row">지울 채보 줄. null이면 고른 채보 줄 (Del)</param>
+    /// <returns>확인 팝업을 열었으면 true</returns>
+    public bool RequestDeleteChart(Btn_MyChartItem row)
+    {
+        if (IsShortcutBlocked || currentTab != ChartType.Custom) return false;
+
+        if (row == null)
+        {
+            MyChartStop stop = myChartNavigator.Get(chosenStop);
+            if (stop.Kind != MyChartStopKind.Chart || stop.ChartIndex < 0 || stop.ChartIndex >= myChartRows.Count) return false;
+            row = myChartRows[stop.ChartIndex];
+        }
+        if (!myChartRows.Contains(row) || row.Chart == null) return false;
+
+        ChartData chart = row.Chart;
+        SongData song = FindSong(chart.songId);
+        string message = string.Format(GameConstants.Confirm.DeleteChartMessageFormat, FormatChartNameLine(chart.chartName),
+            song != null ? song.Title : chart.songId, chart.level, ColorUtility.ToHtmlStringRGB(UITheme.Current.danger));
+        if (!GameManager.UI.Confirm(message, GameConstants.Confirm.DeleteChartLabel, () => DeleteChart(chart), null, GameConstants.Confirm.DeleteChartIsDanger))
+            return false;
+
+        PlayClickSound();
+        Debug.Log($"{LogPrefix} 삭제 확인: {chart.songId}/{chart.chartId} \"{chart.chartName}\"", this);
+        return true;
+    }
+
+    /// <summary>
+    /// 채보 이름 한 줄 (순수에 가까운 표시 함수): 「이름」, 확인 팝업 본문 글꼴로 잰 폭이 480을 넘으면 「앞부분…」 (TextEllipsisRules).
+    /// 이름은 서식 태그로 읽지 않게 noparse로 감싼다. 확인 팝업이 없으면 줄이지 않는다.
+    /// </summary>
+    private static string FormatChartNameLine(string chartName)
+    {
+        Popup_Confirm popup = UIManager.HasInstance ? GameManager.UI.Get<Popup_Confirm>() : null;
+        string open = GameConstants.Confirm.ChartNameOpen + GameConstants.Confirm.NoParseOpen;
+        string close = GameConstants.Confirm.NoParseClose + GameConstants.Confirm.ChartNameClose;
+        return TextEllipsisRules.FitWrapped(chartName, open, close, GameConstants.Confirm.Ellipsis, GameConstants.Confirm.ChartNameMaxWidth,
+            popup != null ? popup.MeasureMessageWidth : (Func<string, float>)null);
+    }
+
+    /// <summary>
+    /// 삭제 확인 뒤: 파일을 지우고(ChartRepository.TryDeleteCustom), 기록 · 마지막 선택을 정리하고, 목록과 선택을 갱신한 다음 완료 알림을 띄운다.
+    /// 파일을 못 지우면 아무것도 바꾸지 않고 경고 로그 + 실패 알림.
+    /// </summary>
+    private void DeleteChart(ChartData chart)
+    {
+        int chartIndex = myChartRows.FindIndex(r => r.Chart == chart);
+        if (isLeaving || chartIndex < 0) return;
+
+        if (!ChartRepository.TryDeleteCustom(chart.songId, chart.chartId, out string error))
+        {
+            Debug.LogWarning($"{LogPrefix} 채보를 삭제하지 못했습니다: {chart.songId}/{chart.chartId} ({error})", this);
+            GameManager.UI.Alert(GameConstants.Confirm.DeleteChartFailed, FocusCurrent, false);
+            return;
+        }
+
+        MyChartStop deleted = myChartNavigator.Get(myChartNavigator.StopOfChart(chartIndex));
+        int group = deleted.Group;
+        List<string> remainingIds = new List<string>(groupChartIds[group]);
+        remainingIds.RemoveAt(deleted.ChartInGroup);
+        int nextInGroup = MyChartListNavigator.ChartAfterDelete(groupChartIds[group].Count, deleted.ChartInGroup);
+        string replacementChartId = nextInGroup >= 0 ? remainingIds[nextInGroup] : string.Empty;
+
+        if (PlayerDataManager.HasInstance) GameManager.PlayerData.ForgetDeletedChart(chart.songId, chart.chartId, replacementChartId);
+
+        RemoveMyChartRow(chartIndex, group, deleted.ChartInGroup, remainingIds, nextInGroup);
+        LogState("채보 삭제");
+
+        string done = string.Format(GameConstants.Confirm.DeleteChartDoneFormat, FormatChartNameLine(chart.chartName));
+        GameManager.UI.Alert(done, FocusCurrent);
+    }
+
+    /// <summary>
+    /// 지운 채보 줄을 목록에서 빼고(곡 머리 줄 채보 수 · 정지점 다시 계산) 같은 곡의 다음 → 이전 채보 → + 줄을 고른다.
+    /// 목록 전체를 다시 만들지 않아 스크롤 위치가 그대로다. 같은 곡이라 미리 듣기는 끊기지 않는다.
+    /// </summary>
+    private void RemoveMyChartRow(int chartIndex, int group, int chartInGroup, List<string> remainingIds, int nextInGroup)
+    {
+        // 지금 고른 표시를 먼저 지운다 (정지점 번호가 다시 매겨지므로)
+        isMoveSoundSuppressed = true;
+        try
+        {
+            SetChosenStop(-1, false);
+
+            Btn_MyChartItem row = myChartRows[chartIndex];
+            myChartRows.RemoveAt(chartIndex);
+            groupRows[group].RemoveAt(chartInGroup);
+            groupChartIds[group] = remainingIds;
+            if (hoveredRow == row) hoveredRow = null;
+            if (deleteTargetRow == row) deleteTargetRow = null;
+            // Destroy는 프레임 끝이라 먼저 꺼서 이번 프레임 레이아웃에서 뺀다
+            row.gameObject.SetActive(false);
+            Destroy(row.gameObject);
+
+            songGroupHeaders[group].Init(groupSongs[group], groupRows[group].Count);
+            List<int> sizes = new List<int>();
+            foreach (List<Btn_MyChartItem> rows in groupRows) sizes.Add(rows.Count);
+            myChartNavigator = new MyChartListNavigator(sizes);
+
+            int stop = nextInGroup >= 0 ? myChartNavigator.FirstStopOfGroup(group) + nextInGroup : myChartNavigator.AddRowOfGroup(group);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(myChartContent);
+            ChooseStop(stop, "삭제 후 선택");
+        }
+        finally
+        {
+            isMoveSoundSuppressed = false;
+        }
+    }
+
     /// <summary>
     /// 채보 머리 한 줄: CUSTOM · 채보 이름(전광판) · 마지막 수정(updatedAt, 없으면 파일 수정 시각) · 레벨 숫자 · LEVEL.
     /// </summary>
@@ -1378,6 +1669,7 @@ public class Canvas_SongSelect : UIBase
         if (startLabelEnText != null) startLabelEnText.text = addRow ? GameConstants.SongSelect.NewChartStartLabelEn : GameConstants.SongSelect.StartLabelEn;
 
         FitStartButton();
+        RefreshEditButton();
 
         bool isOfficial = currentTab == ChartType.Official;
         difficultyKeys.SetActive(isOfficial);
@@ -1401,6 +1693,36 @@ public class Canvas_SongSelect : UIBase
         float width = LayoutUtility.GetPreferredWidth(rect) + GameConstants.SongSelect.StartButtonPadding;
         rect.sizeDelta = new Vector2(Mathf.Max(GameConstants.SongSelect.StartButtonMinWidth, width), rect.sizeDelta.y);
     }
+
+    /// <summary>
+    /// 편집 버튼: 나만의 채보 탭에서 채보 줄을 골랐을 때만 보이고, 시작 버튼 왼쪽(간격 18)에 같은 높이로 둔다 (시작 버튼 폭은 글자에 맞춰 바뀐다).
+    /// 시작 버튼과 같은 앵커(오른쪽 가운데) · 피벗(오른쪽)을 쓴다.
+    /// </summary>
+    private void RefreshEditButton()
+    {
+        if (editButton == null) return;
+
+        bool shown = currentTab == ChartType.Custom && ChosenMyChart != null;
+        editButton.SetShown(shown);
+        if (!shown) return;
+
+        RectTransform start = (RectTransform)startButton.transform;
+        RectTransform edit = (RectTransform)editButton.transform;
+        edit.anchoredPosition = new Vector2(start.anchoredPosition.x - start.sizeDelta.x - GameConstants.SongSelect.EditButtonGap, start.anchoredPosition.y);
+        edit.sizeDelta = new Vector2(GameConstants.SongSelect.EditButtonWidth, start.sizeDelta.y);
+    }
+
+    /// <summary>편집 버튼 (확인용)</summary>
+    public Btn_Edit EditButton => editButton;
+
+    /// <summary>톱니 버튼 (확인용)</summary>
+    public Btn_Settings SettingsButton => settingsButton;
+
+    /// <summary>휴지통 버튼 (확인용)</summary>
+    public Btn_DeleteChart DeleteChartButton => deleteChartButton;
+
+    /// <summary>휴지통 버튼이 붙어 있는 채보 줄 (확인용, 숨김이면 null)</summary>
+    public Btn_MyChartItem DeleteTargetRow => deleteTargetRow;
 
     /// <summary>
     /// 고른 채보로 인게임을 시작한다 (Enter, 시작 버튼). 나만의 채보 탭에서 + 줄을 골랐으면 새 채보 팝업을 연다. 고른 채보가 없으면 아무것도 하지 않는다.
@@ -1443,6 +1765,9 @@ public class Canvas_SongSelect : UIBase
         foreach (Btn_Difficulty button in difficultyButtons) button.Button.interactable = false;
         foreach (Btn_MyChartItem item in myChartRows) item.Button.interactable = false;
         if (newChartRow != null && newChartRow.Button != null) newChartRow.Button.interactable = false;
+        if (settingsButton != null) settingsButton.SetInteractable(false);
+        if (editButton != null) editButton.SetInteractable(false);
+        if (deleteChartButton != null) deleteChartButton.SetInteractable(false);
     }
 
     // ───── 스크롤 ─────

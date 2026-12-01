@@ -47,10 +47,23 @@ public class KeyGuideEntry
         Keys = keys ?? new KeyGuideKey[0];
     }
 
+    /// <summary>이름 칸 최소 폭 (px). 0이면 글자 폭 그대로</summary>
+    public float MinLabelWidth { get; private set; }
+
     /// <summary>ID를 붙인다 (SetLabel로 이름을 바꿀 항목)</summary>
     public KeyGuideEntry WithId(string id)
     {
         Id = id;
+        return this;
+    }
+
+    /// <summary>
+    /// 이름 칸 최소 폭을 정한다 (예: 곡 선택 ↑↓ "곡 이동" · "채보 이동" 중 긴 쪽 폭 → 탭을 바꿔도 다음 항목 시작 위치가 같다).
+    /// 이 옵션을 쓰지 않은 항목 · 화면은 배치가 바뀌지 않는다.
+    /// </summary>
+    public KeyGuideEntry WithMinLabelWidth(float width)
+    {
+        MinLabelWidth = width > 0f ? width : 0f;
         return this;
     }
 }

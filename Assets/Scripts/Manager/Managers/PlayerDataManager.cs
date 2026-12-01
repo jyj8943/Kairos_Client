@@ -291,6 +291,26 @@ public class PlayerDataManager : MonoSingleton<PlayerDataManager>, IGameModule
     }
 
     /// <summary>
+    /// 나만의 채보 파일을 지운 뒤 (곡 선택 Del, 12/1): 그 채보의 기록을 지우고, 마지막 선택 나만의 채보 칸이 그 채보면 replacementChartId(같은 곡의 다음 · 이전 채보, 없으면 + 줄)로 바꾼다.
+    /// 바뀐 것이 있으면 한 번 저장한다.
+    /// </summary>
+    /// <returns>바뀐 것이 있었으면 true</returns>
+    public bool ForgetDeletedChart(string songId, string chartId, string replacementChartId)
+    {
+        if (data == null || book == null) return false;
+        if (data.lastSelection == null) data.lastSelection = new LastSelectionSaveData();
+
+        bool recordRemoved = book.Remove(chartId);
+        bool selectionChanged = PlayerDataRules.ForgetDeletedChart(data.lastSelection, songId, chartId, replacementChartId);
+        if (!recordRemoved && !selectionChanged) return false;
+
+        Debug.Log($"{LogPrefix} 지운 채보 정리: chartId={chartId}, 기록 {(recordRemoved ? "삭제" : "없음")}, " +
+                  $"마지막 선택 {(selectionChanged ? $"→ {(string.IsNullOrEmpty(replacementChartId) ? "(+ 줄)" : replacementChartId)}" : "그대로")}", this);
+        Save();
+        return true;
+    }
+
+    /// <summary>
     /// chartId의 기록을 지운다 (나만의 채보를 수정해 저장했을 때, 기획서 2-1(8)). 지웠으면 저장한다.
     /// </summary>
     /// <returns>지운 기록이 있었으면 true</returns>

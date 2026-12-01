@@ -283,6 +283,23 @@ public class UIManager : MonoSingleton<UIManager>, IGameModule
         return popup.Show(message, confirmText, GameConstants.Confirm.CancelLabel, onConfirm, onCancel, isDanger);
     }
 
+    /// <summary>
+    /// 공용 확인 팝업을 알림 모드로 연다 (12/1, 버튼 [확인] 하나): Enter · ESC · 클릭 모두 닫고 onClosed를 부른다. 토스트 대신 쓴다.
+    /// </summary>
+    /// <param name="isSuccess">true면 하늘색 체크 아이콘 (완료 알림), false면 "!" (실패 알림)</param>
+    /// <returns>열었으면 true. 팝업이 없거나 이미 열려 있으면 false</returns>
+    public bool Alert(string message, Action onClosed = null, bool isSuccess = true)
+    {
+        Popup_Confirm popup = Get<Popup_Confirm>();
+        if (popup == null)
+        {
+            Debug.LogError($"{LogPrefix} Popup_Confirm이 없어 알림을 열 수 없습니다: \"{message}\"", this);
+            return false;
+        }
+
+        return popup.ShowAlert(message, GameConstants.Confirm.AlertLabel, onClosed, isSuccess);
+    }
+
     // ───── 설정 창 ─────
 
     /// <summary>

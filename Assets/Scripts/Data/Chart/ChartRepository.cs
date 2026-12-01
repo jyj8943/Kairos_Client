@@ -133,6 +133,76 @@ public static class ChartRepository
     }
 
     /// <summary>
+    /// 나만의 채보 파일을 지운다 (곡 선택 Del · 휴지통, 12/1). persistentDataPath/MyCharts 안의 {songId}/{chartId}.json만 지운다.
+    /// 기록(PlayerData)은 지우지 않는다 (호출하는 쪽이 파일을 지운 뒤 지운다).
+    /// </summary>
+    /// <param name="error">실패 이유. 성공하면 빈 문자열</param>
+    /// <returns>지웠으면 true. 실패하면 아무것도 지우지 않은 상태로 false (예외를 밖으로 내지 않는다)</returns>
+    public static bool TryDeleteCustom(string songId, string chartId, out string error)
+    {
+        // 공식 채보 ID면 거부한다 (나만의 채보 폴더에 같은 이름 파일이 있어도 지우지 않는다)
+        if (IsSafeId(songId) && LoadOfficialCharts(songId).Exists(chart => chart.chartId == chartId))
+        {
+            error = $"공식 채보는 지울 수 없습니다: {songId}/{chartId}";
+            return false;
+        }
+        return TryDeleteCustom(GetRootFolder(ChartType.Custom), songId, chartId, out error);
+    }
+
+    /// <summary>
+    /// rootFolder/{songId}/{chartId}.json을 지운다 (테스트는 임시 폴더를 넘긴다). 남은 임시 파일({chartId}.json.tmp)도 같이 지운다.
+    /// - songId · chartId가 파일 이름으로 쓸 수 없거나(경로 구분자 · ".." 등) 합친 경로가 rootFolder 밖이면 거부한다.
+    /// - 파일이 없으면 실패 (지울 것이 없음).
+    /// - 채보 파일을 먼저 지우고, 그게 실패하면 임시 파일도 건드리지 않는다. 임시 파일을 못 지우면 경고만 남긴다.
+    /// </summary>
+    public static bool TryDeleteCustom(string rootFolder, string songId, string chartId, out string error)
+    {
+        if (string.IsNullOrEmpty(rootFolder) || !IsSafeId(songId) || !IsSafeId(chartId))
+        {
+            error = $"지울 수 없는 채보 경로입니다: {songId}/{chartId}";
+            return false;
+        }
+
+        string path;
+        try
+        {
+            string root = Path.GetFullPath(rootFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            path = Path.GetFullPath(Path.Combine(root, songId, chartId + GameConstants.Chart.FileExtension));
+            if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            {
+                error = $"나만의 채보 폴더 밖의 경로라 지우지 않습니다: {path}";
+                return false;
+            }
+        }
+        catch (Exception e)
+        {
+            error = $"경로를 만들지 못했습니다: {e.Message}";
+            return false;
+        }
+
+        if (!File.Exists(path))
+        {
+            error = $"채보 파일이 없습니다: {path}";
+            return false;
+        }
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception e)
+        {
+            error = $"채보 파일을 지우지 못했습니다: {e.Message}";
+            return false;
+        }
+
+        TryDeleteFile(path + GameConstants.Chart.TempExtension);
+        Debug.Log($"{LogPrefix} 나만의 채보 삭제: {path}");
+        error = string.Empty;
+        return true;
+    }
+
+    /// <summary>
     /// 나만의 채보의 마지막 수정 시각 (UTC). updatedAt이 없는 예전 채보는 채보 파일의 수정 시각, 파일도 없으면 null.
     /// </summary>
     public static DateTime? GetUpdatedAtUtc(ChartData chart)

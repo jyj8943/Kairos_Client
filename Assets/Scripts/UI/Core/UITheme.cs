@@ -119,6 +119,14 @@ public class UITheme : ScriptableObject
     public Color popupButtonDisabled = new Color32(0xD6, 0xD2, 0xDE, 0xFF);
     [Tooltip("꺼진 버튼 글자 (#9A94AB 흐린 회색)")]
     public Color popupButtonDisabledText = new Color32(0x9A, 0x94, 0xAB, 0xFF);
+    [Tooltip("곡 선택 아이콘 버튼 바탕 (흰 유리 흰색 78%, 12/1: 톱니 Btn_Settings · 휴지통 Btn_DeleteChart)")]
+    public Color iconButtonFill = new Color(1f, 1f, 1f, 0.78f);
+    [Tooltip("곡 선택 아이콘 버튼 테두리 (흰색 · 유리 가장자리)")]
+    public Color iconButtonBorder = Color.white;
+    [Tooltip("톱니 아이콘 (#5A5470). 휴지통은 흐린 회색(textMuted), 마우스 올림 · 누름이면 위험 빨강")]
+    public Color iconButtonGlyph = new Color32(0x5A, 0x54, 0x70, 0xFF);
+    [Tooltip("편집 버튼 Btn_Edit 바탕 (흰색). 테두리 · 키 칩 · EDIT은 CUSTOM 보라(difficultyCustom)")]
+    public Color editButtonFill = Color.white;
     [Tooltip("일시정지 지금 곡 카드 바탕 (#2C2838 6%, 패널보다 살짝 어둡게)")]
     public Color popupCard = new Color(0x2C / 255f, 0x28 / 255f, 0x38 / 255f, 0.06f);
     [Tooltip("버튼 선택 링 안쪽 (흰색). 바깥쪽은 포인트색 (위험 버튼은 위험 빨강)")]

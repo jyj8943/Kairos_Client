@@ -82,7 +82,7 @@ public class MyChartTabPlayTests
 
         Canvas_SongSelect songSelect = Object.FindFirstObjectByType<Canvas_SongSelect>();
         Assert.AreEqual(TestChartId, songSelect.ChosenChart.chartId, "진입 데이터의 채보가 골라짐");
-        Assert.IsTrue(songSelect.KeyGuide.Describe().Exists(line => line.EndsWith(GameConstants.KeyGuide.Edit)), "채보 줄이면 E 편집 안내");
+        Assert.IsTrue(songSelect.EditButton.gameObject.activeSelf, "채보 줄이면 편집 버튼(Btn_Edit)이 보인다 (12/1, 키 안내 줄의 E 편집 대신)");
 
         int starts = InGameLauncher.EditorStartCount;
         Assert.IsTrue(songSelect.EditChosenChart(), "E → 에디터");
@@ -128,7 +128,7 @@ public class MyChartTabPlayTests
         Assert.IsFalse(songSelect.IsDifficultyKeysShown, "←→ 숨김");
         StringAssert.EndsWith("· 새 채보 생성", songSelect.MyChartCountText.text);
         Assert.AreEqual(GameConstants.SongSelect.NewChartStartLabel, songSelect.StartLabel);
-        Assert.IsFalse(songSelect.KeyGuide.Describe().Exists(line => line.EndsWith(GameConstants.KeyGuide.Edit)), "+ 줄에서는 E 편집 안내 없음");
+        Assert.IsFalse(songSelect.EditButton.gameObject.activeSelf, "+ 줄에서는 편집 버튼(Btn_Edit)이 숨는다");
 
         // Enter → 새 채보 팝업
         typeof(Canvas_SongSelect).GetMethod("OnStartKey", Private).Invoke(songSelect, new object[] { default(InputAction.CallbackContext) });

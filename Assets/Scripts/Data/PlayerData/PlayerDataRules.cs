@@ -156,6 +156,21 @@ public static class PlayerDataRules
     }
 
     /// <summary>
+    /// 나만의 채보를 지운 뒤 마지막 선택 나만의 채보 칸을 고친다 (순수 함수, 12/1 곡 선택 Del).
+    /// 칸이 지운 채보를 가리키면 지운 뒤 곡 선택이 고른 줄로 바꾼다: 같은 곡의 replacementChartId(다음 · 이전 채보), 비었으면 그 곡의 + 줄(chartId 빈 문자열).
+    /// 다른 채보를 가리키거나 비어 있으면 그대로. 공식 칸 · 배속은 건드리지 않는다.
+    /// (칸을 그대로 두어도 다음 진입 때 ResolveTab이 없는 채보를 빈 칸 → 첫 정지점으로 처리하지만, 지운 자리 근처를 남기려고 바로 바꾼다)
+    /// </summary>
+    /// <returns>바뀌었으면 true (호출하는 쪽이 저장)</returns>
+    public static bool ForgetDeletedChart(LastSelectionSaveData s, string songId, string deletedChartId, string replacementChartId)
+    {
+        if (s == null || string.IsNullOrEmpty(deletedChartId)) return false;
+        TabSelectionSaveData custom = s.Get(ChartType.Custom);
+        if (custom.chartId != deletedChartId) return false;
+        return TrySetTab(s, ChartType.Custom, string.IsNullOrEmpty(songId) ? custom.songId : songId, replacementChartId ?? string.Empty);
+    }
+
+    /// <summary>
     /// 일반 플레이로 인게임에 들어갈 때: 플레이한 탭의 칸을 바꾼다 (공식 → 공식 칸, 나만의 채보 → 나만의 채보 칸). 곡·채보 ID가 비면 바꾸지 않는다.
     /// </summary>
     public static bool TrySetLastPlayed(LastSelectionSaveData s, string songId, string chartId, ChartType chartType)
