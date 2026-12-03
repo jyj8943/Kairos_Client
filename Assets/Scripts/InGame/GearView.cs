@@ -62,6 +62,12 @@ public class GearView : MonoBehaviour
     [Tooltip("키 칸 가운데 마름모 (KeyCell_n/KeyDiamond_n, Key_Diamond 스프라이트). 평소 0.375배 라인 색, 누를 때 1배 흰색")]
     [SerializeField] private SpriteRenderer[] keyDiamonds;
 
+    [Header("입장 연출 · 메트로놈 펄스 (12/3)")]
+    [Tooltip("키 칸 묶음 (KeyCells). 입장 연출 때 받침 · 칸 · 글자판을 함께 아래에서 올린다")]
+    [SerializeField] private Transform keyCellsRoot;
+    [Tooltip("메트로놈 펄스 흰 테두리 마름모 (JudgeDiamondRing_Left, JudgeDiamondRing_Right 순서, Key_DiamondLine). 판정선 마름모 위에 겹쳐 퍼지며 사라진다")]
+    [SerializeField] private SpriteRenderer[] judgeDiamondRings;
+
     public float LaneWidth => laneWidth;
 
     /// <summary>판정선 높이 (Gear 기준 로컬 y)</summary>
@@ -149,10 +155,232 @@ public class GearView : MonoBehaviour
         LayoutKeyCells();
         LayoutKeyMarks();
 
+        LayoutPulseRings();
+
         ApplyTheme(UITheme.Current);
         for (int lane = 0; lane < GameConstants.Editor.LaneCount; lane++)
             SetPressed(lane, false);
+
+        CaptureIntroBase();
     }
+
+    // ───── 입장 연출 · 메트로놈 펄스 (12/3, 기획서 3-4 「입장 연출」) ─────
+
+    /// <summary>입장 연출이 움직이는 그림 하나의 최종 상태 (Init 끝에 저장, 연출은 여기에 오프셋 · 배율 · 알파만 곱한다)</summary>
+    private struct IntroBase
+    {
+        public Transform Transform;
+        public Renderer Renderer;
+        public SpriteRenderer Sprite;
+        public TMP_Text Text;
+        public Vector3 Position;
+        public Vector3 Scale;
+        public Color Color;
+        public Vector2 Size;
+        /// <summary>옆으로 눕힌 그림(테두리 빛 번짐)이면 true: 화면 세로 = localScale.x</summary>
+        public bool Rotated;
+    }
+
+    private IntroBase[] introGearBack = new IntroBase[0];
+    private IntroBase[] introSideFrames = new IntroBase[0];
+    private IntroBase[] introJudgeDiamonds = new IntroBase[0];
+    private IntroBase[] introKeyFade = new IntroBase[0];
+    private IntroBase[][] introKeyDiamonds = new IntroBase[0][];
+    private IntroBase introJudgeLine;
+    private Vector3 introKeyRootPosition;
+
+    /// <summary>판정선 마름모 반대각 16px에 맞춘 메트로놈 펄스 테두리 마름모 배율 (Key_DiamondLine 원본 반대각 32px)</summary>
+    private float pulseRingBaseScale;
+
+    /// <summary>입장 연출로 숨긴 상태면 true (확인용, ApplyIntro(끝)에서 false)</summary>
+    public bool IsIntroHidden { get; private set; }
+
+    /// <summary>
+    /// 판정선 마름모 위에 겹칠 메트로놈 펄스 흰 테두리 마름모(Key_DiamondLine)를 놓고 숨긴다. 색은 UITheme.judgeDiamondPulse.
+    /// </summary>
+    private void LayoutPulseRings()
+    {
+        if (judgeDiamondRings == null) return;
+        Sprite line = LoadSprite(GameConstants.Play.KeyCellSpriteFolder, "Key_DiamondLine");
+        pulseRingBaseScale = DiamondScale(line, GameConstants.Play.KeyDiamondSourceHalfDiagonalPx, GameConstants.Play.GearJudgeDiamondHalfDiagonalPx);
+        for (int side = 0; side < judgeDiamondRings.Length; side++)
+        {
+            SpriteRenderer ring = judgeDiamondRings[side];
+            SpriteRenderer mark = Pick(judgeDiamonds, side);
+            if (ring == null) continue;
+            ring.sprite = line;
+            ring.drawMode = SpriteDrawMode.Simple;
+            if (mark != null) ring.transform.localPosition = mark.transform.localPosition;
+            ring.transform.localScale = new Vector3(pulseRingBaseScale, pulseRingBaseScale, 1f);
+            ring.sortingOrder = GameConstants.InGameSort.JudgeDiamondPulseRing;
+            ring.color = UITheme.Current.judgeDiamondPulse;
+            ring.enabled = false;
+        }
+    }
+
+    /// <summary>입장 연출이 움직이는 그림들의 최종 상태를 저장한다 (Init 끝, 배치 · 색이 끝난 뒤)</summary>
+    private void CaptureIntroBase()
+    {
+        System.Collections.Generic.List<IntroBase> back = new System.Collections.Generic.List<IntroBase>();
+        AddBase(back, laneBackground);
+        AddBases(back, borders);
+        AddBases(back, borderGlows);
+        AddBases(back, laneDividers);
+        introGearBack = back.ToArray();
+        introSideFrames = Bases(sideFrames);
+        introJudgeDiamonds = Bases(judgeDiamonds);
+        introJudgeLine = Base(JudgeLineRenderer);
+
+        // 키 받침 · 칸막이 · 칸 · 테두리 · 글자판 · 키 이름은 함께 알파를 곱한다 (누를 때만 보이는 Shine은 enabled로 꺼져 있다)
+        System.Collections.Generic.List<IntroBase> key = new System.Collections.Generic.List<IntroBase>();
+        AddBase(key, keyPlate);
+        AddBases(key, keyPlateDividers);
+        AddBases(key, keyCells);
+        AddBases(key, keyCellFrames);
+        AddBases(key, keyLabelPlates);
+        if (keyLabels != null)
+        {
+            foreach (TMP_Text label in keyLabels)
+            {
+                if (label != null) key.Add(new IntroBase { Transform = label.transform, Text = label, Color = label.color });
+            }
+        }
+        introKeyFade = key.ToArray();
+
+        introKeyDiamonds = new IntroBase[GameConstants.Editor.LaneCount][];
+        for (int lane = 0; lane < introKeyDiamonds.Length; lane++)
+            introKeyDiamonds[lane] = new[] { Base(Pick(keyDiamondLines, lane)), Base(Pick(keyDiamonds, lane)) };
+
+        introKeyRootPosition = keyCellsRoot != null ? keyCellsRoot.localPosition : Vector3.zero;
+        IsIntroHidden = false;
+    }
+
+    private static IntroBase Base(SpriteRenderer renderer)
+    {
+        if (renderer == null) return default;
+        Transform t = renderer.transform;
+        float z = Mathf.Repeat(t.localEulerAngles.z, 180f);
+        return new IntroBase
+        {
+            Transform = t, Renderer = renderer, Sprite = renderer, Position = t.localPosition, Scale = t.localScale,
+            Color = renderer.color, Size = renderer.drawMode == SpriteDrawMode.Simple ? Vector2.zero : renderer.size,
+            Rotated = Mathf.Abs(z - 90f) < 45f
+        };
+    }
+
+    private static IntroBase[] Bases(SpriteRenderer[] renderers)
+    {
+        System.Collections.Generic.List<IntroBase> list = new System.Collections.Generic.List<IntroBase>();
+        AddBases(list, renderers);
+        return list.ToArray();
+    }
+
+    private static void AddBase(System.Collections.Generic.List<IntroBase> list, SpriteRenderer renderer)
+    {
+        if (renderer != null) list.Add(Base(renderer));
+    }
+
+    private static void AddBases(System.Collections.Generic.List<IntroBase> list, SpriteRenderer[] renderers)
+    {
+        if (renderers == null) return;
+        foreach (SpriteRenderer renderer in renderers) AddBase(list, renderer);
+    }
+
+    /// <summary>저장한 색에 알파 비율을 곱해 칠한다</summary>
+    private static void SetAlpha(IntroBase b, float alpha)
+    {
+        Color c = b.Color;
+        c.a *= alpha;
+        if (b.Sprite != null) b.Sprite.color = c;
+        else if (b.Text != null) b.Text.color = c;
+    }
+
+    /// <summary>
+    /// 입장 연출 t초(OnEnter부터 실제 초)의 기어 모습을 입힌다 (InGameIntroTimeline 값을 적용만 한다). 레이아웃 값은 바꾸지 않고
+    /// Init 끝에 저장한 최종 상태에 오프셋 · 배율 · 알파만 곱한다. t ≥ 1.3초면 저장한 최종 상태 그대로 돌려놓는다.
+    /// - 기어 바탕 · 테두리 · 빛 번짐 · 라인 구분선: 판정선 높이(JudgeLineY)를 피벗으로 세로 크기 · 알파 (판정선 세로 중심은 그대로)
+    /// - 판정선: 가운데 기준 폭 (Sliced size.x) / 양옆 틀: 위 끝 피벗 세로 크기
+    /// - 키 칸 묶음(KeyCells): 아래 오프셋, 받침 · 칸 · 글자판 · 키 이름 알파 / 키 칸 마름모: 라인별 알파 (칸과 함께 올라온다)
+    /// - 판정선 마름모: 크기 · 알파
+    /// </summary>
+    public void ApplyIntro(float t)
+    {
+        InGameIntroFrame f = InGameIntroTimeline.Evaluate(t);
+        float pivotY = JudgeLineY;
+
+        foreach (IntroBase b in introGearBack)
+        {
+            float s = f.GearScaleY;
+            Vector3 scale = b.Scale;
+            if (b.Rotated) scale.x *= s; else scale.y *= s;
+            b.Transform.localScale = scale;
+            b.Transform.localPosition = new Vector3(b.Position.x, pivotY + (b.Position.y - pivotY) * s, b.Position.z);
+            SetAlpha(b, f.GearAlpha);
+        }
+
+        if (introJudgeLine.Sprite != null)
+        {
+            introJudgeLine.Sprite.size = new Vector2(introJudgeLine.Size.x * f.JudgeLineWidth, introJudgeLine.Size.y);
+            introJudgeLine.Sprite.enabled = f.JudgeLineWidth > 0f;
+        }
+
+        foreach (IntroBase b in introSideFrames)
+        {
+            if (b.Sprite.sprite == null) continue;
+            float top = b.Position.y + b.Scale.y * b.Sprite.sprite.bounds.extents.y;
+            float s = f.SideFrameScaleY;
+            b.Transform.localScale = new Vector3(b.Scale.x, b.Scale.y * s, b.Scale.z);
+            b.Transform.localPosition = new Vector3(b.Position.x, top - (top - b.Position.y) * s, b.Position.z);
+        }
+
+        if (keyCellsRoot != null)
+            keyCellsRoot.localPosition = introKeyRootPosition - new Vector3(0f, Px(f.KeyOffsetPx), 0f);
+        foreach (IntroBase b in introKeyFade) SetAlpha(b, f.KeyAlpha);
+        for (int lane = 0; lane < introKeyDiamonds.Length; lane++)
+        {
+            float alpha = InGameIntroTimeline.KeyDiamondAlpha(t, lane);
+            foreach (IntroBase b in introKeyDiamonds[lane])
+            {
+                if (b.Sprite != null) SetAlpha(b, alpha);
+            }
+        }
+
+        foreach (IntroBase b in introJudgeDiamonds)
+        {
+            b.Transform.localScale = b.Scale * f.JudgeDiamondScale;
+            SetAlpha(b, f.JudgeDiamondAlpha);
+        }
+
+        IsIntroHidden = t < GameConstants.InGameIntro.TotalSeconds;
+    }
+
+    /// <summary>
+    /// 메트로놈 펄스 (곡 시간 진행도 0 ~ 1, 펄스 밖이면 음수): 판정선 양옆 마름모 크기 1 → 1.25 → 1 (sin),
+    /// 흰 테두리 마름모 1 → 1.9배로 퍼지며 알파 1 → 0. 펄스 밖이면 마름모 크기 1 · 테두리 숨김.
+    /// </summary>
+    public void ApplyPulse(float pulse)
+    {
+        float diamondScale = InGameIntroTimeline.PulseDiamondScale(pulse);
+        foreach (IntroBase b in introJudgeDiamonds) b.Transform.localScale = b.Scale * diamondScale;
+
+        if (judgeDiamondRings == null) return;
+        float ringAlpha = InGameIntroTimeline.PulseRingAlpha(pulse);
+        float ringScale = pulseRingBaseScale * InGameIntroTimeline.PulseRingScale(pulse);
+        Color color = UITheme.Current.judgeDiamondPulse;
+        foreach (SpriteRenderer ring in judgeDiamondRings)
+        {
+            if (ring == null) continue;
+            ring.enabled = ringAlpha > 0f;
+            ring.transform.localScale = new Vector3(ringScale, ringScale, 1f);
+            ring.color = UITheme.WithAlpha(color, color.a * ringAlpha);
+        }
+    }
+
+    /// <summary>메트로놈 펄스 흰 테두리 마름모 (확인용: 0 왼쪽, 1 오른쪽)</summary>
+    public SpriteRenderer GetJudgeDiamondRing(int side) => Pick(judgeDiamondRings, side);
+
+    /// <summary>키 칸 묶음 (확인용)</summary>
+    public Transform KeyCellsRoot => keyCellsRoot;
 
     /// <summary>px(1080 기준)를 월드 길이로</summary>
     private float Px(float px) => px * UnitsPerReferencePx;

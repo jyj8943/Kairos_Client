@@ -69,6 +69,20 @@ public class Canvas_InGame : UIBase
     [SerializeField] private Image progressHand;
     [Tooltip("바늘 축 (Img_ProgressHandCap, Progress_HandCap)")]
     [SerializeField] private Image progressHandCap;
+    [Tooltip("입장 연출 때 12시 눈금 왼쪽 반을 채우는 눈금 사본 (Img_ProgressTicksStart, Progress_Ticks, Filled · Radial360 · Origin Top · 반시계). 평소 꺼 둔다")]
+    [SerializeField] private Image progressTicksStart;
+
+    [Header("입장 연출 (12/3): 카드 3장 (위부터 Img_SongInfo · Img_JudgePanel · Img_SpeedBrightnessCard)")]
+    [Tooltip("카드 묶음 (InfoCards, VerticalLayoutGroup). 연출 동안 레이아웃을 잠깐 꺼 카드 x 오프셋이 덮이지 않게 한다")]
+    [SerializeField] private RectTransform infoCards;
+    [Tooltip("카드 알파 (카드마다 CanvasGroup, 위부터)")]
+    [SerializeField] private CanvasGroup[] cardGroups;
+
+    /// <summary>카드 최종 위치 (PrepareIntro에서 레이아웃을 한 번 계산해 저장)</summary>
+    private Vector2[] cardBasePositions = new Vector2[0];
+
+    /// <summary>입장 연출 동안 끈 카드 묶음 레이아웃 (끝나면 다시 켠다)</summary>
+    private VerticalLayoutGroup infoCardsLayout;
 
     [Header("곡 끝 FULL COMBO / ALL PERFECT 연출 (ClearBanner, 위쪽 맨 앞)")]
     [SerializeField] private ClearBanner clearBanner;
@@ -211,8 +225,92 @@ public class Canvas_InGame : UIBase
             progressArc.fillOrigin = (int)Image.Origin360.Top;
             progressArc.fillClockwise = true;
         }
+        // 눈금은 입장 연출 때 12시부터 시계 방향으로 켠다 (Radial360 fill). 평소는 fill 1이라 Simple과 같다
+        SetFilled(progressTicks, true, 1f);
+        SetClockImage(progressTicksStart, GameConstants.InGameInfoCard.ProgressTicksSprite, Color.white);
+        SetFilled(progressTicksStart, false, 0f);
+        if (progressTicksStart != null) progressTicksStart.enabled = false;
         if (progressText != null) progressText.color = theme.textPrimary;
     }
+
+    /// <summary>Filled · Radial360 · 12시 시작으로 바꾸고 방향 · fillAmount를 넣는다</summary>
+    private static void SetFilled(Image image, bool clockwise, float fill)
+    {
+        if (image == null) return;
+        image.type = Image.Type.Filled;
+        image.fillMethod = Image.FillMethod.Radial360;
+        image.fillOrigin = (int)Image.Origin360.Top;
+        image.fillClockwise = clockwise;
+        image.fillAmount = fill;
+    }
+
+    // ───── 입장 연출 (12/3, 기획서 3-4 「입장 연출」) ─────
+
+    /// <summary>
+    /// 입장 연출 0초 상태로 숨긴다 (InGameScene Init 끝, 곡 로딩 · 재시작 암전이 걷히기 전).
+    /// 카드 묶음 레이아웃을 한 번 계산해 카드 최종 위치를 저장하고, 연출 동안 VerticalLayoutGroup을 꺼 x 오프셋이 레이아웃에 덮이지 않게 한다.
+    /// </summary>
+    public void PrepareIntro()
+    {
+        if (infoCards != null)
+        {
+            if (infoCardsLayout == null) infoCardsLayout = infoCards.GetComponent<VerticalLayoutGroup>();
+            if (infoCardsLayout != null) infoCardsLayout.enabled = true;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(infoCards);
+            if (infoCardsLayout != null) infoCardsLayout.enabled = false;
+        }
+
+        int count = cardGroups != null ? cardGroups.Length : 0;
+        cardBasePositions = new Vector2[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (cardGroups[i] != null) cardBasePositions[i] = ((RectTransform)cardGroups[i].transform).anchoredPosition;
+        }
+        ApplyIntro(0f);
+    }
+
+    /// <summary>
+    /// 입장 연출 t초(OnEnter부터 실제 초)의 카드 · 시계 모습 (InGameIntroTimeline 값을 적용만 한다).
+    /// - 카드 n: x 오프셋 −40 → 0 · CanvasGroup 알파 0 → 1 / 시계 눈금: 켜진 개수만큼 fill / 바늘: 0° → −360°
+    /// - t ≥ 1.3초면 끝 상태: 카드 최종 위치 · 알파 1, 레이아웃 다시 켬, 눈금 fill 1, 바늘 0° (연출 없이 시작했을 때와 같다)
+    /// </summary>
+    public void ApplyIntro(float t)
+    {
+        bool done = t >= GameConstants.InGameIntro.TotalSeconds;
+        int count = cardGroups != null ? cardGroups.Length : 0;
+        for (int i = 0; i < count; i++)
+        {
+            CanvasGroup group = cardGroups[i];
+            if (group == null) continue;
+            float p = InGameIntroTimeline.CardProgress(t, i);
+            group.alpha = p;
+            if (i < cardBasePositions.Length)
+                ((RectTransform)group.transform).anchoredPosition = cardBasePositions[i] + new Vector2(InGameIntroTimeline.CardOffsetPx(p), 0f);
+        }
+        if (done && infoCardsLayout != null) infoCardsLayout.enabled = true;
+
+        int lit = InGameIntroTimeline.TickCount(t);
+        if (progressTicks != null) progressTicks.fillAmount = InGameIntroTimeline.TickFill(lit);
+        if (progressTicksStart != null)
+        {
+            float half = InGameIntroTimeline.TickStartHalfFill(lit);
+            progressTicksStart.fillAmount = half;
+            progressTicksStart.enabled = half > 0f;
+        }
+        if (progressHand != null) progressHand.rectTransform.localEulerAngles = new Vector3(0f, 0f, InGameIntroTimeline.HandAngle(t));
+    }
+
+    /// <summary>카드 알파 (확인용, 위부터)</summary>
+    public CanvasGroup GetCardGroup(int index) => cardGroups != null && index >= 0 && index < cardGroups.Length ? cardGroups[index] : null;
+
+    /// <summary>시계 눈금 fillAmount (확인용)</summary>
+    public float TicksFill => progressTicks != null ? progressTicks.fillAmount : 0f;
+
+    /// <summary>12시 눈금 왼쪽 반 (확인용)</summary>
+    public Image TicksStartHalf => progressTicksStart;
+
+    /// <summary>카드 묶음 레이아웃이 켜져 있으면 true (확인용, 연출 동안 꺼짐)</summary>
+    public bool IsCardLayoutEnabled => infoCardsLayout == null || infoCardsLayout.enabled;
 
     private static void SetClockImage(Image image, string spriteName, Color color)
     {

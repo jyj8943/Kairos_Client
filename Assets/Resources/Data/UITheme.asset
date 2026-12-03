@@ -119,6 +119,7 @@ MonoBehaviour:
   keyLabelPlate: {r: 1, g: 1, b: 1, a: 0.07}
   keyDiamondPressed: {r: 1, g: 1, b: 1, a: 1}
   laneGlowAlpha: 0.55
+  judgeDiamondPulse: {r: 1, g: 1, b: 1, a: 1}
   hitFxPerfect: {r: 1, g: 0.6509804, b: 0.59607846, a: 1}
   hitFxGreat: {r: 1, g: 0.49411765, b: 0.43137255, a: 1}
   hitFxGood: {r: 0.43529412, g: 0.8784314, b: 0.6431373, a: 1}

@@ -33,6 +33,8 @@ public static class GameConstants
         public const int Lines = 1;
         public const int LaneGlow = 2;
         public const int JudgeLine = 3;
+        /// <summary>메트로놈 펄스 흰 테두리 마름모 (판정선 마름모 위, 기어 바깥이라 노트 빛과 겹치지 않는다)</summary>
+        public const int JudgeDiamondPulseRing = 4;
         /// <summary>숏노트 · 롱노트 머리 뒤 빛</summary>
         public const int NoteGlow = 4;
         /// <summary>롱노트 몸통 (반투명)</summary>
@@ -160,6 +162,65 @@ public static class GameConstants
         public const float FastSlowCountGapPx = 4f;
         /// <summary>FAST/SLOW 개수 글자 크기 (Bold, 네 자리 9999가 개수 칸 50px에 들어가는 크기)</summary>
         public const float FastSlowCountFontPx = 20f;
+    }
+
+    /// <summary>
+    /// 인게임 입장 연출 (12/3, 기획서 3-4 「입장 연출」 · 26_InGame_Intro). 시각은 OnEnter = 0초부터 지난 실제 초(Time.unscaledTime), 곡 시간과 따로 센다.
+    /// 1.3초(TotalSeconds)에 판을 시작한다 (노래 · 메트로놈 예약). 메트로놈 펄스 시간만 곡 시간(초)이다. 계산은 InGameIntroTimeline.
+    /// </summary>
+    public static class InGameIntro
+    {
+        /// <summary>연출 길이 (초). 이 시각에 판을 시작한다</summary>
+        public const float TotalSeconds = 1.3f;
+
+        /// <summary>기어 바탕: 판정선 높이에서 위아래로 펼쳐짐 (세로 크기 0 → 1), 알파 0 → 1</summary>
+        public const float GearStart = 0f;
+        public const float GearDuration = 0.3f;
+
+        /// <summary>판정선: 가운데에서 양옆으로 (폭 0 → 기어 폭)</summary>
+        public const float JudgeLineStart = 0.1f;
+        public const float JudgeLineDuration = 0.3f;
+
+        /// <summary>양옆 틀: 위에서 아래로 그어짐 (위 피벗 세로 크기 0 → 1)</summary>
+        public const float SideFrameStart = 0.15f;
+        public const float SideFrameDuration = 0.35f;
+
+        /// <summary>키 받침 · 칸 · 글자판: 아래 KeyRisePx에서 올라오며 알파 0 → 1</summary>
+        public const float KeyPlateStart = 0.3f;
+        public const float KeyPlateDuration = 0.3f;
+        public const float KeyRisePx = 40f;
+
+        /// <summary>키 칸 마름모: 라인 0 → 3 차례로 KeyDiamondStepSeconds 간격, KeyDiamondDuration씩 알파 0 → 1</summary>
+        public const float KeyDiamondStart = 0.45f;
+        public const float KeyDiamondStepSeconds = 0.05f;
+        public const float KeyDiamondDuration = 0.15f;
+
+        /// <summary>판정선 마름모: 크기 0.4 → 1 (OutCubic + sin으로 0.15 넘쳤다 돌아옴), 알파 0 → 1</summary>
+        public const float JudgeDiamondStart = 0.45f;
+        public const float JudgeDiamondDuration = 0.2f;
+        public const float JudgeDiamondStartScale = 0.4f;
+        public const float JudgeDiamondOvershoot = 0.15f;
+
+        /// <summary>왼쪽 카드 3장: 위부터 CardStepSeconds 간격, CardDuration씩 x −CardSlidePx → 0, 알파 0 → 1</summary>
+        public const float CardStart = 0.4f;
+        public const float CardStepSeconds = 0.08f;
+        public const float CardDuration = 0.35f;
+        public const float CardSlidePx = 40f;
+
+        /// <summary>시계 눈금 12개: 12시부터 시계 방향으로 TickStepSeconds 간격 켜짐</summary>
+        public const float TickStart = 0.75f;
+        public const float TickStepSeconds = 0.03f;
+        public const int TickCount = 12;
+
+        /// <summary>시계 바늘: 12시에서 한 바퀴(−360°) 돌아 12시에 멈춤 (InOutCubic)</summary>
+        public const float HandStart = 0.75f;
+        public const float HandDuration = 0.45f;
+        public const float HandTurnDegrees = -360f;
+
+        /// <summary>메트로놈 펄스 (곡 시간 초): 클릭마다 판정선 마름모 1 → PulsePeakScale → 1 (sin), 흰 테두리 마름모 1 → PulseRingEndScale배로 퍼지며 사라짐</summary>
+        public const float PulseDuration = 0.3f;
+        public const float PulsePeakScale = 1.25f;
+        public const float PulseRingEndScale = 1.9f;
     }
 
     /// <summary>인게임 플레이 규칙 (기획서 2-1). 판정 범위 기본값은 잠정치이며 InGameScene 인스펙터에서 조정한다</summary>

@@ -259,6 +259,8 @@ public class UITheme : ScriptableObject
     public Color keyDiamondPressed = Color.white;
     [Tooltip("누른 라인 빛 LaneGlow 알파 (판정선 쪽 가장 진한 곳). 색은 라인 색 NoteColor")]
     [Range(0f, 1f)] public float laneGlowAlpha = 0.55f;
+    [Tooltip("메트로놈 펄스 흰 테두리 마름모 (Key_DiamondLine, 판정선 마름모에서 1.9배로 퍼지며 사라짐, 12/3 입장 연출)")]
+    public Color judgeDiamondPulse = Color.white;
 
     [Header("인게임 · 판정 이펙트 R2 (11/20). 색 C = 판정별 색, 밝은 색 L = C와 흰색을 hitFxLightMix만큼 섞은 색. MISS는 이펙트 없음")]
     [Tooltip("PERFECT 이펙트 색 (#FFA698, 기어 PERFECT 그라데이션의 가운데)")]

@@ -47,6 +47,13 @@ using UnityEngine.InputSystem;
 ///   판 시작·재시작(일시정지 메뉴, F5)·자동 플레이에서 울리고, 일시정지·재시작·나가기 때 아직 안 울린 클릭은 취소한다 (재개해도 다시 예약하지 않는다).
 /// - 판정 이펙트 R2 (11/20, HitFxPool): 판정 결과마다 HitFxRules로 터뜨릴지 고른다 (MISS 없음, 롱노트는 머리 · 유지 틱 · 꼬리).
 ///   곡 시간으로 Tick하므로 일시정지 중에는 멈춘다.
+/// - 입장 연출 (12/3, 기획서 3-4 「입장 연출」 · InGameIntroTimeline): Init 끝에 기어 바탕 · 판정선 · 양옆 틀 · 판정선 마름모 · 키 칸 · 카드 3장을 숨겨 두고
+///   (곡 로딩 · 재시작 암전이 걷히는 동안 배경만 보임), OnEnter부터 1.3초(실제 시간, 곡 시간 밖) 동안 펼친 뒤 BeginPlay에서 판을 시작한다.
+///   노래 예약 · 메트로놈 클릭 예약 · 입력 켜기 · isPlaying은 BeginPlay로 옮겼다 (시작 지연 · 음원 시작 위치 계산은 Init 그대로라 0박까지의 박자 · 시간이 같다).
+///   연출 중에는 노트 · 마디선을 갱신하지 않고, 라인 키 · ESC · F5 · 배속 · 밝기를 받지 않으며, 창 포커스를 잃어도 일시정지하지 않는다.
+///   일반 플레이 · 다시 하기(F5 · 일시정지 재시작 · 결과 다시 하기) · 테스트 플레이(중간 시작 포함) 모두 보여 주고, 일시정지 후 이어 하기에는 없다.
+/// - 메트로놈 펄스: 곡 시간이 클릭 시각(countInClickTimes 중 예약한 것)을 지나는 프레임부터 0.3초 동안 판정선 양옆 마름모가 1.25배로 뛰고 흰 테두리가 퍼진다.
+///   일시정지로 취소한 클릭은 펄스도 없다.
 /// - 씬을 직접 실행하면(진입 데이터 없음) 인스펙터의 테스트 값으로 시작한다.
 /// </summary>
 public class InGameScene : SceneBase
@@ -162,6 +169,67 @@ public class InGameScene : SceneBase
     public IReadOnlyList<double> CountInClickDspTimes => countInClickDspTimes;
     /// <summary>노래 시작 지연 (곡 시간 초, 확인용)</summary>
     public double StartDelaySeconds => startDelaySeconds;
+
+    /// <summary>음원 시작 위치 (초, 확인용)</summary>
+    public double MusicStartPosition => musicStartPosition;
+
+    // ───── 입장 연출 ─────
+
+    /// <summary>입장 연출 중이면 true (OnEnter ~ BeginPlay)</summary>
+    private bool isIntroPlaying;
+    /// <summary>입장 연출 시작 시각 (Time.unscaledTimeAsDouble, OnEnter)</summary>
+    private double introStartRealtime;
+    /// <summary>BeginPlay를 부른 순간의 연출 경과 (실제 초, 연출 없이 시작하면 0. 아직이면 음수)</summary>
+    private double introElapsedAtBegin = -1;
+    /// <summary>BeginPlay를 부른 순간의 dspTime · 곡 시간 (확인용)</summary>
+    private double beginPlayDsp = -1;
+    private double beginPlaySongTime;
+    /// <summary>입장 연출 중 막은 입력 (확인용 로그: "ESC", "F5" …)</summary>
+    private readonly List<string> introBlockedInputs = new List<string>();
+
+    /// <summary>메트로놈 펄스를 낼 클릭 곡 시간 (예약한 클릭만, 일시정지로 취소하면 남은 것을 뺀다)</summary>
+    private readonly List<double> pulseClickTimes = new List<double>();
+    /// <summary>지금 펄스 중인 클릭 번호 (pulseClickTimes 기준, 없으면 −1)</summary>
+    private int pulseClickIndex = -1;
+    /// <summary>펄스가 시작된 곡 시간 (클릭마다, 확인용)</summary>
+    private readonly List<double> pulseStartSongTimes = new List<double>();
+
+#if UNITY_EDITOR
+    /// <summary>
+    /// 테스트 전용 (Unity 에디터): true면 입장 연출 없이 Init에서 바로 최종 상태로 두고 OnEnter에서 바로 판을 시작한다 (연출 전과 같은 동작).
+    /// TestSpeedRunCallback이 다른 Skip 스위치와 같이 켜고, 입장 연출 테스트만 끈다. 빌드에서는 항상 연출한다.
+    /// </summary>
+    public static bool SkipInGameIntroForTests;
+#endif
+
+    private static bool IsIntroSkippedForTests
+    {
+        get
+        {
+#if UNITY_EDITOR
+            return SkipInGameIntroForTests;
+#else
+            return false;
+#endif
+        }
+    }
+
+    /// <summary>입장 연출 중이면 true (확인용)</summary>
+    public bool IsIntroPlaying => isIntroPlaying;
+    /// <summary>판을 시작했으면 true (확인용, BeginPlay 뒤)</summary>
+    public bool IsPlayBegun => beginPlayDsp >= 0;
+    /// <summary>BeginPlay 순간의 연출 경과 (실제 초, 확인용)</summary>
+    public double IntroElapsedAtBegin => introElapsedAtBegin;
+    /// <summary>BeginPlay 순간의 dspTime (확인용, 아직이면 음수)</summary>
+    public double BeginPlayDsp => beginPlayDsp;
+    /// <summary>BeginPlay 순간 노래를 예약한 뒤의 곡 시간 (확인용)</summary>
+    public double BeginPlaySongTime => beginPlaySongTime;
+    /// <summary>입장 연출 중 막은 입력 (확인용)</summary>
+    public IReadOnlyList<string> IntroBlockedInputs => introBlockedInputs;
+    /// <summary>메트로놈 펄스가 시작된 곡 시간 (클릭마다, 확인용)</summary>
+    public IReadOnlyList<double> PulseStartSongTimes => pulseStartSongTimes;
+    /// <summary>메트로놈 펄스를 낼 클릭 곡 시간 (확인용)</summary>
+    public IReadOnlyList<double> PulseClickSongTimes => pulseClickTimes;
     /// <summary>모든 노트가 판정된 곡 시간 (결과까지 기다리는 기준). 아직이면 음수</summary>
     private double allJudgedSongTime = -1;
     /// <summary>모든 노트가 판정돼 결과로 넘어가기를 기다리는 중이면 true</summary>
@@ -346,11 +414,31 @@ public class InGameScene : SceneBase
                   $"첫 노트 {firstNoteTime:0.###}초, 노트 풀 {noteLayer.PooledCount}개 (롱노트 {noteLayer.PooledLongCount}개), 마디선 {measureLineLayer.LineCount}개 (풀 {measureLineLayer.PooledCount}개), " +
                   $"배속 x{noteLayer.ScrollMultiplier:0.0} → 낙하 속도 {noteLayer.ScrollSpeed:0.###}유닛/초 (1.0배 {noteLayer.BaseScrollSpeed:0.###}유닛/초 = 화면 위 끝~판정선 {gear.ScreenTopY - gear.JudgeLineY:0.###}유닛 ÷ {GameConstants.Play.BaseVisibleSeconds}초)", this);
 
+        // 입장 연출: 숨긴 상태(0초)로 두어 곡 로딩 · 재시작 암전이 걷히는 동안 배경만 보이게 한다. 테스트 건너뛰기면 최종 상태 그대로
+        isIntroPlaying = false;
+        introElapsedAtBegin = -1;
+        beginPlayDsp = -1;
+        introBlockedInputs.Clear();
+        pulseClickTimes.Clear();
+        pulseStartSongTimes.Clear();
+        pulseClickIndex = -1;
+        if (IsIntroSkippedForTests)
+        {
+            gear.ApplyIntro(GameConstants.InGameIntro.TotalSeconds);
+            canvas.ApplyIntro(GameConstants.InGameIntro.TotalSeconds);
+        }
+        else
+        {
+            gear.ApplyIntro(0f);
+            canvas.PrepareIntro();
+        }
+
         isReady = true;
     }
 
     /// <summary>
-    /// 노래를 예약하고 입력을 받기 시작한다.
+    /// 곡 로딩 · 재시작 암전이 다 걷힌 뒤: 남은 예약 효과음을 지우고 입장 연출(1.3초)을 시작한다. 연출이 끝나면 Update가 BeginPlay를 부른다.
+    /// 테스트 건너뛰기(SkipInGameIntroForTests)면 바로 BeginPlay (연출 전과 같은 동작).
     /// </summary>
     protected override void OnEnter()
     {
@@ -358,17 +446,72 @@ public class InGameScene : SceneBase
 
         // 앞 씬(에디터 메트로놈 등)이 예약해 둔 효과음이 남아 울리지 않게 모두 취소한다
         GameManager.Sound.CancelScheduledSfx();
+        SubscribeSettingsClosed();
+
+        if (IsIntroSkippedForTests)
+        {
+            BeginPlay(0);
+            return;
+        }
+
+        isIntroPlaying = true;
+        introStartRealtime = Time.unscaledTimeAsDouble;
+        Debug.Log($"[InGameScene] 입장 연출 시작 ({GameConstants.InGameIntro.TotalSeconds}초){(IsRetryEntry ? " (다시 하기)" : "")}{(IsTestPlay ? " (테스트 플레이)" : "")}", this);
+    }
+
+    /// <summary>
+    /// 입장 연출 한 프레임: 경과 시간으로 기어 · 카드를 맞추고, 1.3초가 되면 최종 상태로 두고 판을 시작한다.
+    /// </summary>
+    private void UpdateIntro()
+    {
+        double elapsed = Time.unscaledTimeAsDouble - introStartRealtime;
+        float t = (float)elapsed;
+        gear.ApplyIntro(t);
+        canvas.ApplyIntro(t);
+        if (t < GameConstants.InGameIntro.TotalSeconds) return;
+
+        isIntroPlaying = false;
+        BeginPlay(elapsed);
+    }
+
+    /// <summary>
+    /// 판 시작 (입장 연출이 끝난 순간, 건너뛰기면 OnEnter): 노래를 예약하고 시작 메트로놈 클릭을 예약한 뒤 입력을 받기 시작한다.
+    /// 시작 지연 · 음원 시작 위치는 Init에서 계산한 그대로라 곡 시간 −4박 − 0.3초부터 0박까지의 박자 · 시간이 연출 전과 같다.
+    /// </summary>
+    /// <param name="introElapsed">연출 경과 (실제 초, 건너뛰기면 0)</param>
+    private void BeginPlay(double introElapsed)
+    {
+        introElapsedAtBegin = introElapsed;
+        beginPlayDsp = AudioSettings.dspTime;
         GameManager.Sound.PlayMusicScheduled(song.Clip, startDelaySeconds, musicStartPosition);
+        beginPlaySongTime = GameManager.Sound.SongTime;
         ScheduleCountInClicks();
         input.EnableInput();
         EnableSpeedInput();
         EnableBrightnessInput();
         EnableRestartInput();
-        SubscribeSettingsClosed();
 #if UNITY_EDITOR
         if (debugPanel != null) debugPanel.EnableInput();
 #endif
         isPlaying = true;
+        Debug.Log($"[InGameScene] 판 시작: 입장 연출 {introElapsed:0.000}초 뒤, dspTime {beginPlayDsp:0.000}, 곡 시간 {beginPlaySongTime:0.000}초 " +
+                  $"(음원 시작 위치 {musicStartPosition:0.###}초 − 시작 지연 {startDelaySeconds:0.###}초), " +
+                  $"메트로놈 {(countInClickDspTimes.Count > 0 ? "클릭 " + FormatTimes(countInClickTimes) + "초 → DSP +" + FormatDspOffsets(countInClickDspTimes, beginPlayDsp) + "초" : "없음")}", this);
+    }
+
+    /// <summary>DSP 시각 목록을 기준에서 지난 초 "0.123/0.456" 꼴로 (로그용)</summary>
+    private static string FormatDspOffsets(List<double> dspTimes, double origin)
+    {
+        string[] parts = new string[dspTimes.Count];
+        for (int i = 0; i < dspTimes.Count; i++) parts[i] = (dspTimes[i] - origin).ToString("0.###");
+        return string.Join("/", parts);
+    }
+
+    /// <summary>입장 연출 중 막은 입력을 남긴다 (확인용 로그)</summary>
+    private void LogIntroBlocked(string inputName)
+    {
+        introBlockedInputs.Add(inputName);
+        Debug.Log($"[InGameScene] 입장 연출 중 {inputName} 무시 (연출 {Time.unscaledTimeAsDouble - introStartRealtime:0.00}초)", this);
     }
 
     /// <summary>
@@ -376,6 +519,7 @@ public class InGameScene : SceneBase
     /// </summary>
     public override void OnExit()
     {
+        isIntroPlaying = false;
         isPlaying = false;
         StopCountdown();
         if (input != null) input.DisableInput();
@@ -455,6 +599,13 @@ public class InGameScene : SceneBase
 
     private void Update()
     {
+        // 입장 연출 중에는 곡 시간 · 노트 · 마디선 · 입력을 보지 않고 연출만 흐른다 (끝나는 프레임에 BeginPlay)
+        if (isIntroPlaying)
+        {
+            UpdateIntro();
+            return;
+        }
+
         // 배속 키 반복은 재개 카운트다운 중에도 받는다 (팝업이 열려 있으면 ChangeSpeed가 무시한다)
         if (isPlaying) UpdateSpeedRepeat();
 
@@ -494,6 +645,7 @@ public class InGameScene : SceneBase
 
         noteLayer.Refresh(songTime);
         measureLineLayer.Refresh(songTime);
+        UpdateMetronomePulse(songTime);
         if (hitFx != null) hitFx.Tick(songTime);
 
 #if UNITY_EDITOR
@@ -535,6 +687,7 @@ public class InGameScene : SceneBase
     /// </summary>
     private void OnUserLanePressed(int lane, double inputSongTime)
     {
+        if (isIntroPlaying) { LogIntroBlocked("라인 키 " + lane); return; }
         if (isAutoPlay) return;
         OnLanePressed(lane, inputSongTime);
     }
@@ -625,6 +778,7 @@ public class InGameScene : SceneBase
     /// <summary>배속 키를 누른 순간: 한 번 바꾸고 반복을 시작한다. 팝업이 열려 있으면 무시한다 (반복도 시작하지 않는다).</summary>
     private void PressSpeedKey(KeyRepeat repeat, int delta)
     {
+        if (isIntroPlaying) { LogIntroBlocked(delta > 0 ? "배속 올림" : "배속 내림"); return; }
         if (!CanChangeSpeed) return;
 
         repeat.Press(Time.realtimeSinceStartupAsDouble);
@@ -716,6 +870,7 @@ public class InGameScene : SceneBase
     /// </summary>
     private void ChangeBrightness(int delta)
     {
+        if (isIntroPlaying) { LogIntroBlocked(delta > 0 ? "밝기 올림" : "밝기 내림"); return; }
         if (delta == 0 || !CanChangeBrightness) return;
 
         int next = BackgroundBrightnessRules.Step(backgroundBrightness, delta);
@@ -974,6 +1129,11 @@ public class InGameScene : SceneBase
     /// </summary>
     public override void OnBack()
     {
+        if (isIntroPlaying)
+        {
+            LogIntroBlocked("ESC");
+            return;
+        }
         if (canvas != null && canvas.IsClearPlaying)
         {
             Debug.Log($"[InGameScene] 곡 끝 연출 중 ESC 무시 (연출 {canvas.Banner.Elapsed:0.00}초)", this);
@@ -1031,6 +1191,8 @@ public class InGameScene : SceneBase
     /// <param name="playSound">ESC로 사용자가 직접 연 일시정지면 true</param>
     private void RequestPauseWithSound(string reason, bool playSound)
     {
+        // 입장 연출 중에는 일시정지하지 않는다 (창 포커스 잃음 포함, 연출이 끝난 뒤에는 지금 규칙 그대로)
+        if (isIntroPlaying) { LogIntroBlocked(reason); return; }
         if (!CanPause) return;
         if (UIManager.HasInstance && GameManager.UI.HasOpenPopup) return;
 
@@ -1042,8 +1204,9 @@ public class InGameScene : SceneBase
         {
             isPaused = true;
             GameManager.Sound.PauseMusic();
-            // 아직 안 울린 시작 메트로놈 클릭은 취소한다 (재개해도 다시 예약하지 않는다)
+            // 아직 안 울린 시작 메트로놈 클릭은 취소한다 (재개해도 다시 예약하지 않는다). 그 클릭의 펄스도 뺀다
             GameManager.Sound.CancelScheduledSfx();
+            DropPendingPulses(GameManager.Sound.SongTime);
         }
         // 재개 카운트다운 중 ESC면 노래는 이미 멈춰 있다 (메뉴를 다시 여는 것이므로 소리는 같이 낸다)
         if (playSound) GameManager.Sound.PlayPause();
@@ -1192,6 +1355,7 @@ public class InGameScene : SceneBase
     /// <returns>다시 시작했으면 true</returns>
     private bool QuickRestart(string reason)
     {
+        if (isIntroPlaying) { LogIntroBlocked(reason); return false; }
         if (!CanQuickRestart) return false;
 
         Debug.Log($"[InGameScene] 즉시 다시 하기 ({reason})", this);
@@ -1278,8 +1442,41 @@ public class InGameScene : SceneBase
         {
             if (clickTime <= now) continue;
             double dsp = GameManager.Sound.GetDspTimeOfSongTime(clickTime);
-            if (GameManager.Sound.ScheduleSfx(countInClick, dsp)) countInClickDspTimes.Add(dsp);
+            if (!GameManager.Sound.ScheduleSfx(countInClick, dsp)) continue;
+            countInClickDspTimes.Add(dsp);
+            pulseClickTimes.Add(clickTime);
         }
+    }
+
+    // ───── 메트로놈 펄스 ─────
+
+    /// <summary>
+    /// 곡 시간이 클릭 시각을 지나는 프레임부터 0.3초 동안 판정선 마름모 펄스 (InGameIntroTimeline.PulseAt). 클릭이 없으면 아무것도 하지 않는다.
+    /// 일시정지 · 카운트다운 중에는 Update가 여기까지 오지 않아 멈춘다.
+    /// </summary>
+    private void UpdateMetronomePulse(double songTime)
+    {
+        if (pulseClickTimes.Count == 0) return;
+
+        float pulse = InGameIntroTimeline.PulseAt(songTime, pulseClickTimes, out int index);
+        if (index >= 0 && index != pulseClickIndex)
+        {
+            pulseStartSongTimes.Add(songTime);
+            Debug.Log($"[InGameScene] 메트로놈 펄스 {index + 1}/{pulseClickTimes.Count}: 클릭 곡 시간 {pulseClickTimes[index]:0.000}초, 펄스 시작 곡 시간 {songTime:0.000}초", this);
+        }
+        if (index >= 0 || pulseClickIndex >= 0) gear.ApplyPulse(pulse);
+        pulseClickIndex = index;
+    }
+
+    /// <summary>아직 울리지 않은 클릭(곡 시간이 지나지 않은 것)의 펄스를 뺀다 (일시정지가 클릭을 취소할 때). 진행 중인 펄스는 끝 모양으로 돌려놓는다</summary>
+    private void DropPendingPulses(double songTime)
+    {
+        for (int i = pulseClickTimes.Count - 1; i >= 0; i--)
+        {
+            if (pulseClickTimes[i] > songTime) pulseClickTimes.RemoveAt(i);
+        }
+        if (pulseClickIndex >= 0) gear.ApplyPulse(-1f);
+        pulseClickIndex = -1;
     }
 
     /// <summary>시각 목록을 "0.123/0.456" 꼴로 (로그용)</summary>
