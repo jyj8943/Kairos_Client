@@ -120,7 +120,7 @@ public class RestartFadePlayTests
 
     private struct Sample
     {
-        public float Elapsed, Alpha, Music;
+        public float Elapsed, Alpha, Music, MusicSource, Sfx;
     }
 
     private static string Nearest(List<Sample> samples, float t)
@@ -128,7 +128,7 @@ public class RestartFadePlayTests
         if (samples.Count == 0) return "샘플 없음";
         Sample best = samples[0];
         foreach (Sample s in samples) if (Mathf.Abs(s.Elapsed - t) < Mathf.Abs(best.Elapsed - t)) best = s;
-        return $"{best.Elapsed:0.000}초 알파 {best.Alpha:0.000} · 음악 {best.Music:0.000}";
+        return $"{best.Elapsed:0.000}초 알파 {best.Alpha:0.000} · 음악 {best.Music:0.000} (노래 소스 {best.MusicSource:0.000} · 효과음 소스 {best.Sfx:0.000})";
     }
 
     private enum Case { F5Playing, PauseConfirm, TestPlaySlowLoad }
@@ -162,6 +162,13 @@ public class RestartFadePlayTests
         Assert.AreEqual(1, score.Combo, "재시작 전 콤보 1");
         Assert.IsTrue(GameManager.Sound.IsMusicSourcePlaying, "재시작 전 노래 재생 중");
 
+        // 되감기 소리 확인용 카운터 (일시정지 ESC · OnClickRestart는 클릭 소리 없이 부른다)
+        SoundManager sound = GameManager.Sound;
+        int retry0 = sound.RetryPlayCount, click0 = sound.UiClickPlayCount, suppressed0 = sound.UiClickSuppressedCount;
+        float sfxVolume0 = sound.SfxSourceVolume;
+        float actionAt = 0f;
+        int actionFrame = -1;
+
         Popup_Pause pause = null;
         if (kind == Case.PauseConfirm)
         {
@@ -174,6 +181,9 @@ public class RestartFadePlayTests
             yield return null;
             Popup_Confirm confirm = GameManager.UI.TopPopup as Popup_Confirm;
             Assert.IsNotNull(confirm, "다시 하기 확인 팝업");
+            Assert.AreEqual(retry0, sound.RetryPlayCount, "확인 전에는 되감기 소리 없음");
+            actionAt = Time.realtimeSinceStartup;
+            actionFrame = Time.frameCount;
             confirm.ConfirmButton.onClick.Invoke();
             Assert.IsFalse(confirm.IsOpen, "확인 팝업은 닫힘");
             Assert.IsTrue(pause.IsOpen, "일시정지 팝업은 덮는 동안 그대로");
@@ -181,8 +191,21 @@ public class RestartFadePlayTests
         else
         {
             if (kind == Case.TestPlaySlowLoad) GameSceneManager.TestExtraLoadSeconds = 0.8;
+            actionAt = Time.realtimeSinceStartup;
+            actionFrame = Time.frameCount;
             Assert.IsTrue(scene.TestPressRestartKey(), "F5 재시작");
         }
+
+        // 한 동작 한 소리: 되감기 1 · 같은 프레임 클릭 0 (확인 팝업 「확인」 버튼의 클릭은 막힘)
+        Assert.AreEqual(1, sound.RetryPlayCount - retry0, "다시 하기 시작 → 되감기 소리 1");
+        Assert.AreEqual(actionFrame, sound.LastRetryPlayFrame, "입력과 같은 프레임에 되감기 소리");
+        Assert.AreEqual(0, sound.UiClickPlayCount - click0, "같은 동작에 클릭 소리 없음");
+        Assert.AreEqual(kind == Case.PauseConfirm ? 1 : 0, sound.UiClickSuppressedCount - suppressed0, "확인 버튼 클릭 소리는 되감기로 바뀜");
+        Assert.IsTrue(sound.IsStartCuePlaying, "되감기 소리 재생 중");
+        float cueLength = sound.SongSelectStartClip.length;
+        float cueEndAt = -1f, sfxVolumeMin = sfxVolume0, sfxVolumeMax = sfxVolume0;
+        int cuePlayingAtSwap = -1;
+        float cueSwapAt = -1f;
 
         Assert.IsTrue(GameManager.Scene.IsFadeLoading, "재시작은 암전 로딩");
         Assert.IsTrue(Get<bool>(scene, "isFinished"), "판 멈춤 (isFinished)");
@@ -204,9 +227,19 @@ public class RestartFadePlayTests
         {
             Assert.Less(Time.realtimeSinceStartup, deadline, "재시작 암전 대기 시간 초과");
             bool oldAlive = oldScene != null && SceneManager.GetActiveScene().name == GameConstants.Scenes.InGame && oldScene.gameObject.scene.isLoaded;
+            // 되감기 소리: 효과음 음량은 그대로, 씬이 바뀌는 순간에도 재생 중인지, 언제 끝나는지
+            sfxVolumeMin = Mathf.Min(sfxVolumeMin, sound.SfxSourceVolume);
+            sfxVolumeMax = Mathf.Max(sfxVolumeMax, sound.SfxSourceVolume);
+            if (cuePlayingAtSwap < 0)
+            {
+                InGameScene current = Object.FindFirstObjectByType<InGameScene>();
+                if (current != null && current != oldScene) { cuePlayingAtSwap = sound.IsStartCuePlaying ? 1 : 0; cueSwapAt = Time.realtimeSinceStartup - actionAt; }
+            }
+            if (cueEndAt < 0f && !sound.IsStartCuePlaying) cueEndAt = Time.realtimeSinceStartup - actionAt;
             if (fade.HasOpenStarted && fade.IsOpening)
             {
-                open.Add(new Sample { Elapsed = fade.OpenElapsed, Alpha = fade.FadeAlpha, Music = GameManager.Sound.MusicFadeMultiplier });
+                open.Add(new Sample { Elapsed = fade.OpenElapsed, Alpha = fade.FadeAlpha, Music = GameManager.Sound.MusicFadeMultiplier,
+                    MusicSource = GameManager.Sound.MusicSourceVolume, Sfx = GameManager.Sound.SfxSourceVolume });
                 if (oldAlive && layer.LastRefreshSongTime != frozenRefresh) refreshMoved++;
                 if (oldAlive && judge.JudgedCount != judgedBefore) judgedMoved++;
                 if (pause != null && !pause.IsOpen) pauseClosedDuringCover++;
@@ -235,6 +268,13 @@ public class RestartFadePlayTests
         Assert.IsTrue(keysTappedOpen, "덮기 중 키를 눌렀다");
         Assert.IsFalse(anyReaction, "덮기 중 레인 · F5 · ESC · 1/2 · PgUp/PgDn에 반응 없음");
         Assert.AreEqual(0, restartAccepted, "F5 연타해도 재시작은 한 번");
+        Assert.AreEqual(1, sound.RetryPlayCount - retry0, "로딩 중 F5 연타해도 되감기 소리 한 번");
+        Assert.AreEqual(sfxVolume0, sfxVolumeMin, 1e-6f, "암전 동안 효과음 소스 음량 그대로 (최소)");
+        Assert.AreEqual(sfxVolume0, sfxVolumeMax, 1e-6f, "암전 동안 효과음 소스 음량 그대로 (최대)");
+        Assert.AreNotEqual(-1, cuePlayingAtSwap, "씬이 바뀌는 순간을 봤다");
+        Assert.AreEqual(cueSwapAt < cueLength - 0.1f ? 1 : cuePlayingAtSwap, cuePlayingAtSwap, $"새 씬이 생긴 순간({cueSwapAt:0.000}초)에도 되감기 소리 재생 중 (DontDestroy)");
+        Assert.IsTrue(cueEndAt < 0f || cueEndAt >= cueLength - 0.1f,
+            $"되감기 소리가 길이({cueLength:0.000}초)보다 일찍 끊기지 않음 (끝 {cueEndAt:0.000}초)");
         Assert.AreEqual(0, refreshMoved, "덮기 동안 노트 움직임 멈춤");
         Assert.AreEqual(0, pauseClosedDuringCover, "일시정지 팝업은 덮는 동안 그대로");
         Assert.AreEqual(0, musicPlayingWhilePaused, "일시정지 중 재시작은 음악이 멈춘 채");
@@ -311,6 +351,10 @@ public class RestartFadePlayTests
                   $"덮기 샘플 0 → {Nearest(open, 0f)} / 0.25 → {Nearest(open, 0.25f)} / 0.5 → {Nearest(open, 0.5f)} | " +
                   $"검은 화면 키 {keysTappedBlack} · 새 판 배속 {newLayer.ScrollMultiplier:0.0} · 클릭 예약 {GameManager.Sound.ActiveScheduledSfxCount} · 음악 계수 {GameManager.Sound.MusicFadeMultiplier:0.00} · 소스 음량 {GameManager.Sound.MusicSourceVolume:0.00}");
         Debug.Log($"[RestartFadePlayTest] {kind} 전체: {GameManager.Scene.DescribeLoading()}");
+        Debug.Log($"[RestartFadePlayTest] {kind} 되감기 소리: 입력 프레임 {actionFrame} = 소리 프레임 {sound.LastRetryPlayFrame}, 같은 프레임 클릭 0 · 막은 클릭 {sound.UiClickSuppressedCount - suppressed0} · " +
+                  $"로딩 중 소리 {sound.RetryPlayCount - retry0}번 | 길이 {cueLength:0.000}초 · 끝 {(cueEndAt < 0f ? "새 판까지 재생 중" : $"{cueEndAt:0.000}초")} · 새 씬 생김 {cueSwapAt:0.000}초에 재생 중 {cuePlayingAtSwap == 1} | " +
+                  $"효과음 소스 음량 {sfxVolume0:0.000} (암전 중 {sfxVolumeMin:0.000}~{sfxVolumeMax:0.000}) · " +
+                  $"덮기 샘플 음악 계수 0 → {Nearest(open, 0f)} / 0.25 → {Nearest(open, 0.25f)} / 0.5 → {Nearest(open, 0.5f)}");
     }
 
     [UnityTest]

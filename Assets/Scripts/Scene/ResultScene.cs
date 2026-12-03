@@ -177,9 +177,12 @@ public class ResultScene : SceneBase
             return;
         }
 
-        // 곡 선택 시작과 같은 경로 (나중에 곡 로딩 화면을 넣으면 함께 거친다)
+        // 곡 선택 시작과 같은 경로 (나중에 곡 로딩 화면을 넣으면 함께 거친다). 시작됐을 때만 클릭 소리 대신 되감기 소리 한 번
         if (InGameLauncher.Start(result.retryEntry.CloneForRetry()))
+        {
+            if (SoundManager.HasInstance) GameManager.Sound.PlayRetry();
             canvas.SetInteractable(false);
+        }
     }
 
     private void Return()

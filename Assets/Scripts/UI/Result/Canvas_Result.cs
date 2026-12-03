@@ -32,7 +32,7 @@ using UnityEngine.UI;
 ///   랭크 도장이 끝나고 0.2초 뒤 카이로스 Talk가 나타나며(0.08초) 위로 10px 튀고(0.3초) 대화창이 뜬다(0.25초).
 /// - 건너뛰기: 버튼 클릭 · F5 · Enter는 먼저 consumeSkip(ResultScene.TryConsumeSkip)을 거친다. 연출 중이면 끝 상태로 두고 이동하지 않는다.
 /// - 효과음 (11/29): 랭크가 찍히는 RankStamp 신호(건너뛰어 랭크가 바로 나타날 때도)에 ResultScene이 랭크 도장 소리를 낸다.
-///   다시 하기 · 돌아가기로 이동할 때 클릭 소리 한 번 (버튼 · F5 · Enter · ESC 같은 경로). 한 입력에 소리 하나.
+///   돌아가기로 이동할 때 클릭 소리 한 번 (버튼 · Enter · ESC 같은 경로), 다시 하기로 이동할 때는 클릭 대신 되감기 소리 한 번 (버튼 · F5, ResultScene.Retry). 한 입력에 소리 하나.
 /// </summary>
 public class Canvas_Result : UIBase
 {
@@ -756,7 +756,7 @@ public class Canvas_Result : UIBase
 
     /// <summary>
     /// 다시 하기 (버튼 · F5). 건너뛰기에 쓴 입력의 소리는 ResultScene.TryConsumeSkip이 정한다 (랭크 전 = 랭크 도장, 랭크 뒤 = 클릭).
-    /// 이동할 때는 여기서 클릭 소리를 한 번 낸다 (버튼의 UIButtonSound는 클릭 소리를 끄고 이동 소리만).
+    /// 이동할 때는 클릭 소리 대신 ResultScene.Retry가 인게임 시작이 성공했을 때 되감기 소리를 한 번 낸다 (버튼의 UIButtonSound는 클릭 소리를 끄고 이동 소리만).
     /// </summary>
     private void OnClickRetry()
     {
@@ -765,11 +765,10 @@ public class Canvas_Result : UIBase
 #if UNITY_EDITOR
         TestRetryCount++;
 #endif
-        PlayClickSound();
         onRetry?.Invoke();
     }
 
-    /// <summary>돌아가기 (버튼 · Enter · ESC). 소리 규칙은 다시 하기와 같다</summary>
+    /// <summary>돌아가기 (버튼 · Enter · ESC). 건너뛰기 소리 규칙은 다시 하기와 같고, 이동할 때는 클릭 소리를 한 번 낸다</summary>
     private void OnClickReturn()
     {
         if (consumeSkip != null && consumeSkip()) return;

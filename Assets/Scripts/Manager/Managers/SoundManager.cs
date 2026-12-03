@@ -11,7 +11,8 @@ using UnityEngine;
 ///   앞으로 추가하는 BGM·효과음도 따로 AudioSource를 두지 말고 이 매니저를 거쳐 재생해야 음량이 적용된다.
 /// - UI 효과음(11/29): 이동(PlayUiMove)·클릭(PlayUiClick). Init에서 Resources로 미리 불러오고(GameConstants.Sound 경로) PlaySfx를 거친다.
 ///   같은 UI 효과음이 GameConstants.Sound.UiSfxMinInterval(unscaled) 안에 다시 오면 무시한다. 매니저가 DontDestroy라 씬이 바뀌어도 끊기지 않는다.
-///   일시정지(PlayPause) · 결과 랭크 도장(PlayRankBadge) · 곡 끝 FC/AP 연출(PlayClear) · 곡 선택 시작(PlaySongSelectStart)도 같이 미리 불러온다 (간격 제한 없음, 부르는 쪽이 한 번만 부른다).
+///   일시정지(PlayPause) · 결과 랭크 도장(PlayRankBadge) · 곡 끝 FC/AP 연출(PlayClear) · 곡 선택 시작(PlaySongSelectStart) · 다시 하기(PlayRetry, 같은 되감기 소리)도 같이 미리 불러온다 (간격 제한 없음, 부르는 쪽이 한 번만 부른다).
+///   한 동작 한 소리: 시작 · 다시 하기 소리를 낸 프레임에는 UI 클릭 소리(PlayUiClick)를 내지 않는다 (확인 팝업 「확인」 버튼 클릭 등).
 /// - 곡 미리 듣기(곡 선택, 11/25)는 노래와 따로 미리 듣기 전용 AudioSource(previewSource)를 쓴다 (PlayPreview · StopPreview, 시간표 SongPreviewSequencer).
 ///   곡 시간(SongTime)·DSP 예약과 상관없고 시간은 unscaledDeltaTime으로 잰다. 음량 = 메인 × 음악 × 페이드 × GameConstants.SongPreview.Volume.
 /// - 재생 배율(PlaybackRate, 기본 1.0): 에디터 테스트를 빠르게 돌릴 때만 바꾼다 (SetPlaybackRateForTests, Unity 에디터 전용).
@@ -58,6 +59,22 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
 
     /// <summary>곡 선택 시작 소리를 낸 횟수 (확인용)</summary>
     public int SongSelectStartPlayCount { get; private set; }
+
+    /// <summary>다시 하기 소리를 낸 횟수 · 마지막으로 낸 프레임 (확인용)</summary>
+    public int RetryPlayCount { get; private set; }
+    public int LastRetryPlayFrame { get; private set; } = -1;
+
+    /// <summary>시작 · 다시 하기 소리 때문에 내지 않은 UI 클릭 소리 수 (확인용)</summary>
+    public int UiClickSuppressedCount { get; private set; }
+
+    /// <summary>시작 · 다시 하기(되감기) 소리를 낸 마지막 프레임. 이 프레임에는 UI 클릭 소리를 내지 않는다</summary>
+    private int startCueFrame = -1;
+
+    /// <summary>마지막으로 되감기 소리를 낸 효과음 AudioSource (확인용: 씬이 바뀌어도 끊기지 않는지)</summary>
+    private AudioSource startCueSource;
+
+    /// <summary>마지막 되감기 소리를 낸 소스가 아직 소리를 내는 중이면 true (확인용)</summary>
+    public bool IsStartCuePlaying => startCueSource != null && startCueSource.isPlaying;
 
     /// <summary>미리 불러온 곡 선택 시작 소리 (확인용)</summary>
     public AudioClip SongSelectStartClip => songSelectStartClip;
@@ -654,9 +671,31 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     /// </summary>
     public void PlaySongSelectStart()
     {
-        if (songSelectStartClip == null || sfxSources == null || sfxSources.Length == 0) return;
-        PlaySfx(songSelectStartClip);
+        if (!PlayStartCue()) return;
         SongSelectStartPlayCount++;
+    }
+
+    /// <summary>
+    /// 다시 하기 소리 (곡 선택 시작과 같은 되감기 클립 SongSelect_Start). 다시 하기가 실제로 시작된 순간 한 번:
+    /// InGameScene.Restart(F5 · 일시정지 → 다시 하기 확인 · 오프셋 재시작 확인)에서 암전 로딩(또는 바로 Load)을 시작했을 때, ResultScene.Retry에서 InGameLauncher.Start가 성공했을 때.
+    /// PlaySfx를 거쳐 효과음 음량(메인 × 효과음)만 따르고 노래 페이드 계수(MusicFadeMultiplier)는 곱하지 않는다 (암전이 열리며 노래만 줄어든다).
+    /// SoundManager가 DontDestroy라 씬이 바뀌어도 끊기지 않는다. 같은 프레임의 UI 클릭 소리는 내지 않는다.
+    /// </summary>
+    public void PlayRetry()
+    {
+        if (!PlayStartCue()) return;
+        RetryPlayCount++;
+        LastRetryPlayFrame = Time.frameCount;
+    }
+
+    /// <summary>되감기 소리를 내고 이 프레임의 UI 클릭 소리를 막는다. 냈으면 true</summary>
+    private bool PlayStartCue()
+    {
+        if (songSelectStartClip == null || sfxSources == null || sfxSources.Length == 0) return false;
+        startCueSource = sfxSources[nextSfxIndex];
+        PlaySfx(songSelectStartClip);
+        startCueFrame = Time.frameCount;
+        return true;
     }
 
     /// <summary>
@@ -690,6 +729,12 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     /// <summary>버튼 클릭 · Enter 결정 소리 (UIButtonSound가 Button.onClick에서 부른다)</summary>
     public void PlayUiClick()
     {
+        if (startCueFrame == Time.frameCount)
+        {
+            // 한 동작 한 소리: 같은 프레임에 시작 · 다시 하기 소리를 냈다 (예: 다시 하기 확인 팝업의 「확인」 클릭)
+            UiClickSuppressedCount++;
+            return;
+        }
         if (TryPlayUiSfx(uiClickClip, ref lastUiClickTime)) UiClickPlayCount++;
     }
 

@@ -17,6 +17,8 @@ using UnityEngine.UI;
 ///   계속 버튼 클릭 1 / 창 포커스 잃음 자동 일시정지 Pause 0 / ↓ 이동 1 (끝 0) · 마우스 올림 1 / 설정 버튼 클릭 1 · 설정 ESC 클릭 1 · 선택 복원 0 /
 ///   재시작 버튼 클릭 1 · 확인 팝업 ESC 클릭 1 · 선택 복원 0 / 개발용 패널 토글 값 변경 이동 1
 /// - P2 일시정지할 수 없을 때: F5 다시 하기(암전 · 로딩) 직후 ESC · ALL PERFECT 연출 중 ESC → 팝업 · Pause 0
+/// - P3 입장 연출 중 F5: 다시 하기 막힘 → 되감기 소리 0 · 클릭 0
+/// - R2 결과 다시 하기 (12/3): F5 · 버튼 → 되감기 소리(RetryPlayCount) 1 · 클릭 0, 이동 중 F5 연타해도 1 / 연출 중 F5는 건너뛰기 소리만 (되감기 0)
 /// - R1 결과: 연출 RankStamp 시각에 RankBadge 1 · 연출 끝 뒤 Enter 클릭 1 / 2.0초 건너뛰기 RankBadge 1 · 클릭 0 → ESC 클릭 1 /
 ///   3.8초(찍힌 뒤) 건너뛰기 RankBadge 0 · 클릭 1 → Enter 클릭 1 · 씬을 떠나도 랭크 소리 이어짐 / 테스트 플레이 결과 RankBadge 0 · Enter 클릭 1
 /// </summary>
@@ -28,7 +30,7 @@ public class PauseResultSoundPlayTests
     private const float Gap = 0.05f;
 
     private SoundManager sound;
-    private int move0, click0, pause0, rank0;
+    private int move0, click0, pause0, rank0, retry0;
     private bool savedSkipIntro;
     private bool savedSkipOverlay;
     private bool savedIgnoreFocus;
@@ -215,6 +217,43 @@ public class PauseResultSoundPlayTests
         AssertSounds(0, 0, 0, 0, "ALL PERFECT 연출 중 ESC");
     }
 
+    [UnityTest]
+    public IEnumerator P3_NoRetrySound_WhenIntroBlocksF5()
+    {
+        bool savedSkipInGameIntro = InGameScene.SkipInGameIntroForTests;
+        InGameScene.SkipInGameIntroForTests = false;
+        try
+        {
+            yield return WaitManagers();
+            sound = GameManager.Sound;
+            GameSceneManager.SkipLoadingOverlayForTests = true;
+            InGameScene.TestNormalChart = Chart(4, 40f);
+            Assert.IsTrue(GameManager.Scene.Load(GameConstants.Scenes.InGame,
+                new InGameEntryData { songId = Song, chartType = ChartType.Custom, mode = InGameMode.Normal, scrollMultiplier = 1f }));
+            InGameScene scene = null;
+            float deadline = Time.realtimeSinceStartup + 20f;
+            while (scene == null || GameManager.Scene.IsLoading || !scene.IsIntroPlaying)
+            {
+                Assert.Less(Time.realtimeSinceStartup, deadline, "입장 연출 대기 시간 초과");
+                scene = Object.FindFirstObjectByType<InGameScene>();
+                yield return null;
+            }
+
+            // 입장 연출 중 F5 (키 · 테스트 경로): 막힘 → 되감기 0 · 클릭 0 · 씬 그대로
+            Mark();
+            yield return Tap(Key.F5);
+            Assert.IsFalse(scene.TestPressRestartKey(), "입장 연출 중 F5는 막힘");
+            Assert.IsFalse(GameManager.Scene.IsLoading, "다시 하기 시작 안 함");
+            AssertRetry(0, "입장 연출 중 F5");
+            AssertSounds(0, 0, 0, 0, "입장 연출 중 F5");
+            Debug.Log($"[PauseResultSoundPlayTest] P3 입장 연출 중 F5: 연출 중 {scene.IsIntroPlaying} · 되감기 {sound.RetryPlayCount - retry0} · 클릭 {sound.UiClickPlayCount - click0}");
+        }
+        finally
+        {
+            InGameScene.SkipInGameIntroForTests = savedSkipInGameIntro;
+        }
+    }
+
     // ───── R1 결과 ─────
 
     [UnityTest]
@@ -292,6 +331,66 @@ public class PauseResultSoundPlayTests
         Debug.Log("[PauseResultSoundPlayTest] R1 " + string.Join(" / ", log));
     }
 
+    [UnityTest]
+    public IEnumerator R2_Result_RetryRewindSound()
+    {
+        List<string> log = new List<string>();
+
+        // ① F5: 되감기 1 · 클릭 0 · 같은 프레임 → 이동 중 F5 연타해도 1
+        ResultScene.SkipResultIntroForTests = true;
+        ResultScene scene = null;
+        yield return LoadResult(CvNormalResult(false), s => scene = s);
+        Assert.IsFalse(scene.Canvas.IsIntroPlaying);
+        Mark();
+        int suppressed0 = sound.UiClickSuppressedCount;
+        int frame = Time.frameCount;
+        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState(Key.F5));
+        InputSystem.Update();
+        Assert.AreEqual(frame, sound.LastRetryPlayFrame, "F5와 같은 프레임에 되감기 소리");
+        AssertRetry(1, "결과 F5");
+        AssertSounds(0, 0, 0, 0, "결과 F5");
+        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
+        InputSystem.Update();
+        yield return null;
+        Assert.IsTrue(GameManager.Scene.IsLoading || SceneManager.GetActiveScene().name != GameConstants.Scenes.Result, "인게임으로 이동 시작");
+        for (int i = 0; i < 4 && SceneManager.GetActiveScene().name == GameConstants.Scenes.Result; i++) yield return Tap(Key.F5);
+        AssertRetry(1, "이동 중 F5 연타");
+        AssertSounds(0, 0, 0, 0, "이동 중 F5 연타");
+        log.Add($"F5: 같은 프레임 되감기 · 클릭 0 · 막은 클릭 {sound.UiClickSuppressedCount - suppressed0}");
+        yield return WaitLeaveResult();
+
+        // ② 다시 하기 버튼: 되감기 1 · 클릭 0 (버튼 UIButtonSound는 클릭을 끔)
+        yield return LoadResult(CvNormalResult(false), s => scene = s);
+        Button retryButton = Get<Button>(scene.Canvas, "retryButton");
+        Mark();
+        frame = Time.frameCount;
+        retryButton.onClick.Invoke();
+        Assert.AreEqual(frame, sound.LastRetryPlayFrame, "버튼과 같은 프레임에 되감기 소리");
+        AssertRetry(1, "결과 다시 하기 버튼");
+        AssertSounds(0, 0, 0, 0, "결과 다시 하기 버튼");
+        retryButton.onClick.Invoke();
+        AssertRetry(1, "다시 하기 버튼 두 번");
+        yield return WaitLeaveResult();
+
+        // ③ 연출 중 F5 = 건너뛰기만: 랭크 전이면 랭크 도장 1 · 되감기 0
+        ResultScene.SkipResultIntroForTests = false;
+        yield return LoadResult(CvNormalResult(false), s => scene = s);
+        yield return WaitIntro(scene.Canvas, 2.0f);
+        Mark();
+        yield return Tap(Key.F5);
+        Assert.IsFalse(scene.Canvas.IsIntroPlaying, "건너뜀");
+        Assert.AreEqual(GameConstants.Scenes.Result, SceneManager.GetActiveScene().name, "건너뛰기만 하고 이동 안 함");
+        AssertRetry(0, "연출 중 F5 (건너뛰기)");
+        AssertSounds(0, 0, 0, 1, "연출 중 F5 (건너뛰기)");
+        yield return WaitRealtime(Gap);
+        Mark();
+        yield return Tap(Key.F5);
+        AssertRetry(1, "건너뛴 뒤 F5");
+        AssertSounds(0, 0, 0, 0, "건너뛴 뒤 F5");
+        yield return WaitLeaveResult();
+        Debug.Log("[PauseResultSoundPlayTest] R2 " + string.Join(" / ", log));
+    }
+
     // ───── 도우미 ─────
 
     private void Mark()
@@ -301,6 +400,13 @@ public class PauseResultSoundPlayTests
         click0 = sound.UiClickPlayCount;
         pause0 = sound.PausePlayCount;
         rank0 = sound.RankBadgePlayCount;
+        retry0 = sound.RetryPlayCount;
+    }
+
+    /// <summary>Mark 뒤 되감기(다시 하기) 소리 횟수</summary>
+    private void AssertRetry(int retry, string what)
+    {
+        Assert.AreEqual(retry, sound.RetryPlayCount - retry0, $"{what}: 되감기 소리");
     }
 
     private void AssertSounds(int move, int click, int pause, int rank, string what)

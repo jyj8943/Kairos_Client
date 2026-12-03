@@ -1327,6 +1327,8 @@ public class InGameScene : SceneBase
     ///   ESC는 UIManager가 씬 로딩 중이라 무시한다. 시작 메트로놈의 아직 안 울린 클릭은 바로 취소한다. 노래는 OnExit(덮기 끝 뒤)에서 멈춘다.
     /// - 일시정지 팝업은 덮는 동안 그대로 두고(암전이 위), 씬이 바뀔 때 닫힌다. 검은 화면은 덮기 끝부터 최소 0.4초 (RestartMinSeconds).
     /// - 오버레이가 없거나 테스트 실행 중 건너뛰기면 지금처럼 바로 Load한다.
+    /// - 소리: 다시 하기가 실제로 시작됐을 때만(암전 로딩 시작 · 바로 Load 성공) 되감기 소리 한 번 (SoundManager.PlayRetry). 막히거나 실패하면 소리 없음.
+    ///   확인 팝업 「확인」으로 왔으면 그 버튼의 클릭 소리는 같은 프레임이라 나지 않는다.
     /// </summary>
     private void Restart()
     {
@@ -1336,6 +1338,7 @@ public class InGameScene : SceneBase
                 GameConstants.FadeLoading.RestartMinSeconds))
         {
             StopForLeave(false);
+            if (SoundManager.HasInstance) GameManager.Sound.PlayRetry();
             Debug.Log($"[InGameScene] 재시작 (암전 로딩): 곡 시간 {GameManager.Sound.SongTime:0.###}초, 일시정지 {isPaused}, " +
                       $"음악 줄임 {(UIManager.HasInstance && GameManager.UI.FadeLoading != null && GameManager.UI.FadeLoading.FadesMusic)}", this);
             SaveLastScrollMultiplier();
@@ -1345,7 +1348,7 @@ public class InGameScene : SceneBase
         StopForLeave();
         Debug.Log("[InGameScene] 재시작", this);
         SaveLastScrollMultiplier();
-        GameManager.Scene.Load(GameConstants.Scenes.InGame, entry.CloneForRetry());
+        if (GameManager.Scene.Load(GameConstants.Scenes.InGame, entry.CloneForRetry()) && SoundManager.HasInstance) GameManager.Sound.PlayRetry();
     }
 
     // ───── F5 즉시 다시 하기 ─────
