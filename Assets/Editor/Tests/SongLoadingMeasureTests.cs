@@ -12,6 +12,7 @@ using UnityEngine.TestTools;
 /// 회마다 단계별 시각과 단계별 프레임 통계(최대 ms · 33ms 넘은 프레임 수)를 콘솔에 남긴다. 1회째가 앱을 켜고 처음 들어간 판이다.
 /// 기록은 남기지 않는다 (마지막 배속은 지금 저장된 값 그대로, 결과는 자동 플레이 표시).
 /// </summary>
+[PlayerDataGuard]
 public class SongLoadingMeasureTests
 {
     private const string Song = TestCharts.OfficialSongId;

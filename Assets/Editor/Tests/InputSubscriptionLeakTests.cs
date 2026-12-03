@@ -13,6 +13,7 @@ using UnityEngine.TestTools;
 /// 남은 InGameScene 배속 키 구독이 있으면 InGameScene.TestSpeedKeyCallbackCount가 늘어난다.
 /// 곡 선택 배속이 1.0 → 1.1로 바뀌는지로 키 이벤트가 액션에 닿았는지도 함께 확인한다.
 /// </summary>
+[PlayerDataGuard]
 public class InputSubscriptionLeakTests
 {
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;

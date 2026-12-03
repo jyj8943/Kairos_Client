@@ -4,75 +4,22 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
+using static PlayTestUtil;
 
 /// <summary>
-/// 팝업 3종 라벤더 톤 PlayMode 확인 (기획서 3-7, EnterPlayMode 방식). 짧게: 타이틀 또는 노트 하나짜리 테스트 플레이 채보.
-/// - P1 확인 팝업: 위험 표시면 확인 버튼·"!" 원·선택 링 빨강, 아니면 하늘색. 처음 선택은 취소. 3줄 문구면 패널이 늘어난다
+/// 일시정지 팝업 라벤더 톤 PlayMode 확인 (기획서 3-7, EnterPlayMode 방식). 짧게: 노트 하나짜리 테스트 플레이 채보.
+/// 확인 팝업(옛 P1) · 설정 창(옛 P3)은 타이틀에서 열어 TitlePlayTests(Title_ConfirmPopup_SoundAndTone · Title_Settings_ToneSoundMeasureOffsetCredits)로 옮겼다.
 /// - P2 일시정지: 열면 뒤 화면 블러 텍스처, 패널 폭 600 · 키 안내 줄이 패널 안쪽, 테스트 플레이 뱃지(테스트 플레이일 때만), 나가기 선택은 빨강 막대.
 ///   설정 창을 위에 열면 다시 캡처. 계속 → 팝업 닫힘 + 덮개 28% + 카운트다운 3 (숫자가 팝업·덮개보다 위, 아래 문구 없음)
-/// - P3 설정 창: 탭을 바꿔도 패널 960×540 그대로, 뒤 화면 블러, 키 안내 줄 = HintText
 /// 인게임은 테스트 플레이 데이터로 들어가 기록(PlayerData.json)을 남기지 않는다.
 /// </summary>
+[PlayerDataGuard]
 public class PopupTonePlayTests
 {
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     private const float Tolerance = 1.5f / 255f;
-
-    [UnityTest]
-    public IEnumerator P1_Confirm_DangerRedElseAccent_FirstSelectCancel()
-    {
-        yield return new EnterPlayMode();
-        Application.runInBackground = true;
-        yield return LoadAndWait(GameConstants.Scenes.Title, null);
-        UITheme theme = UITheme.Current;
-        Popup_Confirm confirm = GameManager.UI.Get<Popup_Confirm>();
-
-        // 위험 (인게임 나가기 문구, 2줄)
-        Assert.IsTrue(GameManager.UI.Confirm(GameConstants.Confirm.InGameExitMessage, GameConstants.Confirm.InGameExitLabel, null, null,
-            GameConstants.Confirm.InGameExitIsDanger));
-        yield return null;
-        Assert.IsTrue(confirm.IsDanger);
-        AssertColor(theme.danger, confirm.ConfirmButton.targetGraphic.color, "확인 버튼 빨강");
-        AssertColor(theme.danger, confirm.IconText.color, "\"!\" 빨강");
-        AssertColor(UITheme.WithAlpha(theme.danger, theme.dangerSelectedAlpha), confirm.IconImage.color, "\"!\" 원 빨강 16%");
-        AssertColor(theme.popupButton, confirm.CancelButton.targetGraphic.color, "취소 = 기본 버튼");
-        Assert.AreEqual(confirm.CancelButton.gameObject, EventSystem.current.currentSelectedGameObject, "처음 선택은 취소");
-        UIPopupSelect cancelSelect = confirm.CancelButton.GetComponent<UIPopupSelect>();
-        UIPopupSelect confirmSelect = confirm.ConfirmButton.GetComponent<UIPopupSelect>();
-        Assert.IsTrue(cancelSelect.RingOuter.gameObject.activeSelf, "취소 버튼 링");
-        AssertColor(theme.accent, cancelSelect.RingOuter.color, "취소 버튼 링은 하늘색");
-        EventSystem.current.SetSelectedGameObject(confirm.ConfirmButton.gameObject);
-        yield return null;
-        Assert.IsTrue(confirmSelect.RingOuter.gameObject.activeSelf, "확인 버튼 링");
-        AssertColor(theme.danger, confirmSelect.RingOuter.color, "위험 확인 버튼 링 빨강");
-        Assert.IsFalse(cancelSelect.RingOuter.gameObject.activeSelf);
-        float twoLineHeight = confirm.Panel.rect.height;
-        GameManager.UI.TopPopup.OnCancelRequested();
-        yield return WaitRealtime(GameConstants.UI.TransitionSeconds + 0.1f);
-
-        // 위험 아님 (오프셋 재시작 문구, 3줄)
-        Assert.IsTrue(GameManager.UI.Confirm(GameConstants.Confirm.OffsetRestart, GameConstants.Confirm.OffsetRestartLabel, null, null,
-            GameConstants.Confirm.OffsetRestartIsDanger));
-        yield return null;
-        Assert.IsFalse(confirm.IsDanger);
-        AssertColor(theme.accent, confirm.ConfirmButton.targetGraphic.color, "확인 버튼 하늘색");
-        AssertColor(theme.accent, confirm.IconText.color, "\"!\" 하늘색");
-        Assert.AreEqual(confirm.CancelButton.gameObject, EventSystem.current.currentSelectedGameObject, "처음 선택은 취소");
-        EventSystem.current.SetSelectedGameObject(confirm.ConfirmButton.gameObject);
-        yield return null;
-        AssertColor(theme.accent, confirmSelect.RingOuter.color, "확인 버튼 링 하늘색");
-        Assert.AreEqual(3, confirm.MessageText.textInfo.lineCount, "오프셋 재시작 문구 3줄");
-        Assert.IsFalse(confirm.MessageText.isTextOverflowing);
-        Assert.Greater(confirm.Panel.rect.height, twoLineHeight, "줄 수에 맞춰 패널이 늘어난다");
-        Assert.IsFalse(confirm.SubMessageText.gameObject.activeSelf, "보조 문구가 없으면 숨김");
-        Debug.Log($"[PopupTonePlayTests] 확인 팝업 높이: 2줄 {twoLineHeight:0} / 3줄 {confirm.Panel.rect.height:0}, 캡처+블러 {confirm.Backdrop.LastCaptureMilliseconds:0.###}ms");
-        GameManager.UI.TopPopup.OnCancelRequested();
-        yield return null;
-        yield return new ExitPlayMode();
-    }
 
     [UnityTest]
     public IEnumerator P2_Pause_BlurBadgeExitRed_ResumeCountdownDim()
@@ -152,38 +99,6 @@ public class PopupTonePlayTests
         yield return new ExitPlayMode();
     }
 
-    [UnityTest]
-    public IEnumerator P3_Settings_SizeFixedAcrossTabs_Blur()
-    {
-        yield return new EnterPlayMode();
-        Application.runInBackground = true;
-        yield return LoadAndWait(GameConstants.Scenes.Title, null);
-        Assert.IsTrue(GameManager.UI.OpenSettings());
-        Popup_Settings settings = GameManager.UI.Get<Popup_Settings>();
-        yield return WaitCapture(settings.Backdrop, 1);
-        Assert.IsTrue(settings.Backdrop.HasBlurTexture);
-        Assert.AreEqual(GameConstants.Settings.HintText, string.Join(" · ", settings.KeyGuide.Describe()), "키 안내 줄 = HintText");
-        // 여는 연출(크기 0.9 → 1.0)이 끝난 뒤에 잰다
-        yield return WaitRealtime(GameConstants.UI.TransitionSeconds + 0.1f);
-
-        Vector3[] first = new Vector3[4];
-        settings.Panel.GetWorldCorners(first);
-        for (int i = 0; i < 3; i++)
-        {
-            settings.ShowNextTab();
-            yield return null;
-            Assert.AreEqual(GameConstants.Settings.Width, settings.Panel.rect.width, 0.01f, $"탭 {settings.CurrentTab} 폭");
-            Assert.AreEqual(GameConstants.Settings.Height, settings.Panel.rect.height, 0.01f, $"탭 {settings.CurrentTab} 높이");
-            Vector3[] corners = new Vector3[4];
-            settings.Panel.GetWorldCorners(corners);
-            Assert.AreEqual(first[0], corners[0], $"탭 {settings.CurrentTab} 위치 그대로");
-        }
-
-        GameManager.UI.TopPopup.OnCancelRequested();
-        yield return null;
-        yield return new ExitPlayMode();
-    }
-
     // ───── 도우미 ─────
 
     /// <summary>패널 폭 600, 기어 가운데(화면 가운데), 키 안내 줄 모든 항목이 패널 안쪽 여백(좌우 32) 안</summary>
@@ -232,30 +147,6 @@ public class PopupTonePlayTests
             Assert.Less(Time.realtimeSinceStartup, deadline, "뒤 화면 캡처 대기 시간 초과");
             yield return null;
         }
-    }
-
-    private static IEnumerator WaitRealtime(float seconds)
-    {
-        float end = Time.realtimeSinceStartup + seconds;
-        while (Time.realtimeSinceStartup < end) yield return null;
-    }
-
-    private static IEnumerator LoadAndWait(string sceneName, object data)
-    {
-        float deadline = TestSpeed.Deadline(20f);
-        while (!GameManager.IsInitialized || GameManager.Scene.IsLoading)
-        {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "전역 매니저 대기 시간 초과");
-            yield return null;
-        }
-        Assert.IsTrue(GameManager.Scene.Load(sceneName, data), $"{sceneName} 불러오기 시작");
-        while (GameManager.Scene.IsLoading || SceneManager.GetActiveScene().name != sceneName)
-        {
-            Assert.Less(Time.realtimeSinceStartup, deadline, $"{sceneName} 대기 시간 초과");
-            yield return null;
-        }
-        yield return null;
-        yield return null;
     }
 
     private static IEnumerator WaitInGamePlaying()

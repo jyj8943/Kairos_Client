@@ -9,6 +9,7 @@ using UnityEngine.TestTools;
 /// 재생 배율(TestSpeed) 실제 씬 확인: Critical Velocity NORMAL을 테스트 플레이 자동 플레이로 끝까지 돌린다 (공식 채보 파일은 고치지 않는다).
 /// 배율마다 모든 판정 PERFECT, 최대 콤보·점수가 배율 1.0과 같은지 본다. 배율은 테스트 안에서 바꾸고 TestSpeedRunCallback이 되돌린다.
 /// </summary>
+[PlayerDataGuard]
 public class PlaybackRatePlayTests
 {
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;

@@ -16,6 +16,7 @@ using UnityEngine.UI;
 /// - 저장 테스트(E5)는 저장 경로를 바꿀 수 없어(ChartRepository가 persistentDataPath/MyCharts 고정) 실제 곡 폴더에 저장하고,
 ///   만든 파일만 TearDown에서 지운다. 저장 전후 폴더의 다른 파일은 건드리지 않았는지 확인한다.
 /// </summary>
+[PlayerDataGuard]
 public class LongNoteEditorSceneTests
 {
     private const string Song = TestCharts.OfficialSongId;

@@ -1,20 +1,24 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using static PlayTestUtil;
 
 /// <summary>
 /// 배속 변경 실제 씬 확인 (LongNotePlayTests와 같은 방식: EnterPlayMode + Bootstrapper, 코드로 만든 채보, TestPress·TestRelease).
 /// 배속 키는 InGameScene.TestTapSpeedKey(키 콜백과 같은 PressSpeedKey 경로, 팝업 확인 포함)로 누른다.
-/// 테스트 플레이에서 바꾼 배속과 일반 플레이의 마지막 선택은 PlayerData.json에 바로 저장되므로, 마지막 선택을 테스트 앞뒤로 되돌린다.
+/// 테스트 플레이에서 바꾼 배속과 일반 플레이의 마지막 선택은 PlayerData.json에 바로 저장된다 → [PlayerDataGuard]가 테스트 뒤 파일을 되돌린다.
+/// - S1·S2 자동 플레이 중 배속 변경: 전부 PERFECT · 1,000,000점 · GrowCount 0, 바꾼 다음 프레임 노트 y = 새 속도 공식
+/// - S3_S4 테스트 플레이 두 판: 누르고 있는 롱노트 중 배속 변경 → 머리는 판정선 · 끝 판정 정상 (옛 S3) /
+///   일시정지 팝업이 열린 동안 1 / 2 무시 · 재개 카운트다운 중에는 받음 (옛 S4)
+/// - S5_S6 배속 이어짐 (재시작 · 결과 다시 하기 · 곡 선택 · 테스트 플레이 → 에디터, 옛 S5) → 에디터 배속 도구 x6.0 → 테스트 플레이 낙하 속도 (옛 S6)
 /// </summary>
+[PlayerDataGuard]
 public class ScrollSpeedPlayTests
 {
     private const string Song = TestCharts.OfficialSongId;
-    private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     private const double InjectLeadSeconds = 0.05;
 
     private InGameScene scene;
@@ -30,18 +34,9 @@ public class ScrollSpeedPlayTests
         Application.runInBackground = true;
     }
 
-    /// <summary>테스트 전 마지막 선택 (배속 · 곡 · 채보). 끝나면 되돌려 저장한다</summary>
-    private LastSelectionSaveData savedSelection;
-
     [UnityTearDown]
     public IEnumerator TearDown()
     {
-        if (savedSelection != null && PlayerDataManager.HasInstance)
-        {
-            GameManager.PlayerData.LastSelection.CopyFrom(savedSelection);
-            GameManager.PlayerData.Save();
-        }
-        savedSelection = null;
         scene = null;
         yield return new ExitPlayMode();
     }
@@ -73,17 +68,6 @@ public class ScrollSpeedPlayTests
         for (int i = 0; i < 40; i++) notes.Add(Short(6f + i * 0.5f, i % 3));
         for (int i = 0; i < 5; i++) notes.Add(Long(6f + i * 4f, 8f + i * 4f, 3));
         return Chart(notes);
-    }
-
-    private IEnumerator WaitManagers()
-    {
-        float deadline = TestSpeed.Deadline(20f);
-        while (!GameManager.IsInitialized || GameManager.Scene.IsLoading)
-        {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "전역 매니저·씬 로딩 대기 시간 초과");
-            yield return null;
-        }
-        if (savedSelection == null) savedSelection = GameManager.PlayerData.LastSelection.Clone();
     }
 
     private IEnumerator LoadInGame(InGameEntryData entry)
@@ -119,13 +103,6 @@ public class ScrollSpeedPlayTests
             scrollMultiplier = multiplier,
             testPlay = new TestPlayData { songId = Song, chart = chart, startBeat = 0f, autoPlay = autoPlay, editorState = restore }
         };
-    }
-
-    private static TValue Get<TValue>(object target, string field)
-    {
-        FieldInfo info = target.GetType().GetField(field, Private);
-        Assert.IsNotNull(info, $"필드 {field}가 없습니다");
-        return (TValue)info.GetValue(target);
     }
 
     private static double SongTime => GameManager.Sound.SongTime;
@@ -210,10 +187,16 @@ public class ScrollSpeedPlayTests
         Assert.Less(maxError, 0.01, "S2: 바꾼 다음 프레임 노트 y");
     }
 
-    /// <summary>S3: 누르고 있는 롱노트가 있을 때 배속을 바꿔도 머리는 판정선, 끝 판정 정상</summary>
+    /// <summary>
+    /// S3_S4 (테스트 플레이 두 판):
+    /// S3 누르고 있는 롱노트가 있을 때 배속을 바꿔도 머리는 판정선, 끝 판정 정상 →
+    /// S4 새 판(배속 x1.0으로 시작)에서 일시정지 팝업이 열린 동안 1 / 2는 무시, 재개 카운트다운 중(팝업 닫힘)에는 받는다
+    /// </summary>
     [UnityTest]
-    public IEnumerator S3_ChangeWhileHoldingLong()
+    public IEnumerator S3_S4_TestPlay_HoldingLongSpeedChange_IgnoredWhilePopupOpen()
     {
+        // ───── S3 ─────
+        const string S3 = "[S3 롱노트 누르는 중] ";
         // 배속을 누를 때마다 파일에 저장해(테스트 플레이) 수십 번 누르는 프레임이 길다. 그동안 끝나지 않게 롱노트를 14박으로 둔다 (끝 약 8초)
         yield return LoadInGame(TestPlayEntry(Chart(new List<NoteData> { Long(6f, 20f, 1) }), false));
         PlayNote note = judge.Notes[0];
@@ -240,16 +223,14 @@ public class ScrollSpeedPlayTests
         bool done = judge.IsJudged(0);
         Debug.Log($"[ScrollSpeedTest] S3: 판정선 {gear.JudgeLineY:0.000}, {string.Join(" / ", samples)}, 끝 판정 {(done ? "남" : "안 남")}, 종합 {score.PerfectCount}P/{score.MissCount}M, 콤보 {score.Combo}");
 
-        Assert.Less(maxHeadError, 0.01f, "누르는 동안 머리는 판정선");
-        Assert.IsTrue(done);
-        Assert.AreEqual(1, score.PerfectCount, "종합 PERFECT");
-        Assert.AreEqual(1 + note.TickCount, score.Combo);
-    }
+        Assert.Less(maxHeadError, 0.01f, S3 + "누르는 동안 머리는 판정선");
+        Assert.IsTrue(done, S3 + "끝 판정 남");
+        Assert.AreEqual(1, score.PerfectCount, S3 + "종합 PERFECT");
+        Assert.AreEqual(1 + note.TickCount, score.Combo, S3 + "콤보");
 
-    /// <summary>S4: 일시정지 팝업이 열린 동안 1 / 2는 무시, 재개 카운트다운 중(팝업 닫힘)에는 받는다</summary>
-    [UnityTest]
-    public IEnumerator S4_IgnoredWhilePopupOpen()
-    {
+        // ───── S4 ─────
+        // 새 테스트 플레이 판은 진입 데이터 배속(x1.0)으로 시작한다 (S3에서 바꾼 x7.5는 이어지지 않음)
+        const string S4 = "[S4 일시정지 팝업] ";
         yield return LoadInGame(TestPlayEntry(DenseChart(), false));
         yield return WaitSongTime(1.0);
         scene.OnBack();
@@ -258,32 +239,36 @@ public class ScrollSpeedPlayTests
         for (int i = 0; i < 5; i++) scene.TestTapSpeedKey(true);
         float afterPopupTaps = layer.ScrollMultiplier;
 
-        scene.GetType().GetMethod("OnClickResume", Private).Invoke(scene, null);
+        Call(scene, "OnClickResume");
         yield return null;
         bool countingDown = Get<bool>(scene, "isPaused") && !GameManager.UI.HasOpenPopup;
         scene.TestTapSpeedKey(true);
         float afterCountdownTap = layer.ScrollMultiplier;
         Debug.Log($"[ScrollSpeedTest] S4: 팝업 열림 {popupOpen}, 팝업 중 2를 5번 → x{before:0.0} → x{afterPopupTaps:0.0}, 카운트다운 중 {countingDown} 2를 1번 → x{afterCountdownTap:0.0}");
 
-        Assert.IsTrue(popupOpen);
-        Assert.AreEqual(before, afterPopupTaps, "팝업이 열린 동안 안 바뀜");
-        Assert.IsTrue(countingDown);
-        Assert.AreEqual(before + 0.1f, afterCountdownTap, 1e-4f, "카운트다운 중에는 받는다");
+        Assert.IsTrue(popupOpen, S4 + "ESC → 일시정지 팝업");
+        Assert.AreEqual(before, afterPopupTaps, S4 + "팝업이 열린 동안 안 바뀜");
+        Assert.IsTrue(countingDown, S4 + "계속 → 카운트다운 중 (팝업 닫힘)");
+        Assert.AreEqual(before + 0.1f, afterCountdownTap, 1e-4f, S4 + "카운트다운 중에는 받는다");
     }
 
-    /// <summary>S5: 인게임에서 바꾼 배속이 재시작, 결과 → 다시 하기, 결과 → 곡 선택, 테스트 플레이 → 에디터 복귀에 이어진다</summary>
+    /// <summary>
+    /// S5_S6: S5 인게임에서 바꾼 배속이 재시작, 결과 → 다시 하기, 결과 → 곡 선택, 테스트 플레이 → 에디터 복귀에 이어진다 →
+    /// S6 에디터 배속 도구 x6.0 → 테스트 플레이 낙하 속도가 6.0배 공식과 같다 (S5 끝의 에디터에서 다시 에디터를 연다)
+    /// </summary>
     [UnityTest]
-    public IEnumerator S5_SpeedCarriesOver()
+    public IEnumerator S5_S6_SpeedCarriesOver_EditorSpeedTool()
     {
+        const string S5 = "[S5 배속 이어짐] ";
         List<string> log = new List<string>();
 
-        // ① 보통 플레이 (테스트용 공식 채보 Critical Velocity EASY): 3.0으로 바꿈 → 재시작
+        // ① 보통 플레이 (테스트용 공식 채보 Critical Velocity NORMAL): 3.0으로 바꿈 → 재시작
         InGameEntryData normal = new InGameEntryData { songId = Song, chartId = TestCharts.OfficialChartId, chartType = ChartType.Official, mode = InGameMode.Normal };
         yield return LoadInGame(normal);
         Img_JudgePanel panel = Get<Img_JudgePanel>(Get<Canvas_InGame>(scene, "canvas"), "judgePanel");
-        Assert.AreEqual("0.00%", Get<TMPro.TMP_Text>(panel, "rate").text, "일반 플레이 시작: 판정 전 RATE 0%");
+        Assert.AreEqual("0.00%", Get<TMPro.TMP_Text>(panel, "rate").text, S5 + "일반 플레이 시작: 판정 전 RATE 0%");
         yield return TapTo(3f, int.MaxValue);
-        scene.GetType().GetMethod("Restart", Private).Invoke(scene, null);
+        Call(scene, "Restart");
         yield return null;
         yield return WaitInGameStarted();
         float afterRestart = layer.ScrollMultiplier;
@@ -291,15 +276,15 @@ public class ScrollSpeedPlayTests
 
         // ② 4.2로 바꾸고 결과로 → 다시 하기 데이터·곡 선택 데이터.
         // 자동 플레이로 켜서(기록·마지막 배속을 저장하지 않게) 곡이 끝날 때와 같은 Finish를 바로 부른다.
-        // 테스트용 공식 채보(Critical Velocity EASY)는 곡 전체를 기다리면 약 2.5분이 걸린다.
+        // 공식 채보는 곡 전체를 기다리면 약 2.5분이 걸린다.
         yield return TapTo(4.2f, int.MaxValue);
         Set(scene, "isAutoPlay", true);
-        scene.GetType().GetMethod("Finish", Private).Invoke(scene, null);
+        Call(scene, "Finish");
         ResultScene resultScene = null;
         float deadline = TestSpeed.Deadline(60f);
         while ((resultScene = UnityEngine.Object.FindFirstObjectByType<ResultScene>()) == null || GameManager.Scene.IsLoading)
         {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "결과 씬 대기 시간 초과");
+            Assert.Less(Time.realtimeSinceStartup, deadline, S5 + "결과 씬 대기 시간 초과");
             yield return null;
         }
         while (Get<ResultData>(resultScene, "result") == null) yield return null;
@@ -309,7 +294,7 @@ public class ScrollSpeedPlayTests
         log.Add($"결과 다시 하기 x{retryMultiplier:0.0}, 곡 선택으로 x{returnMultiplier:0.0}");
 
         // 다시 하기 → 인게임 배속
-        resultScene.GetType().GetMethod("Retry", Private).Invoke(resultScene, null);
+        Call(resultScene, "Retry");
         yield return null;
         yield return WaitInGameStarted();
         float afterRetry = layer.ScrollMultiplier;
@@ -321,7 +306,7 @@ public class ScrollSpeedPlayTests
         deadline = TestSpeed.Deadline(20f);
         while ((songSelect = UnityEngine.Object.FindFirstObjectByType<Canvas_SongSelect>()) == null || GameManager.Scene.IsLoading)
         {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "곡 선택 대기 시간 초과");
+            Assert.Less(Time.realtimeSinceStartup, deadline, S5 + "곡 선택 대기 시간 초과");
             yield return null;
         }
         yield return null;
@@ -332,13 +317,13 @@ public class ScrollSpeedPlayTests
         EditorRestoreState restore = new EditorRestoreState { chart = DenseChart(), currentBeat = 0f, snapDivision = 4, gridHeightScale = 1f, tool = EditorTool.Note };
         yield return LoadInGame(TestPlayEntry(restore.chart, false, 1f, restore));
         yield return TapTo(6.6f, int.MaxValue);
-        scene.GetType().GetMethod("OnClickExit", Private).Invoke(scene, null);
+        Call(scene, "OnClickExit");
         Canvas_Editor editorCanvas = null;
         deadline = TestSpeed.Deadline(20f);
         while ((editorCanvas = UnityEngine.Object.FindFirstObjectByType<Canvas_Editor>()) == null || GameManager.Scene.IsLoading
                || !Get<bool>(UnityEngine.Object.FindFirstObjectByType<EditorScene>(), "isReady"))
         {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "에디터 대기 시간 초과");
+            Assert.Less(Time.realtimeSinceStartup, deadline, S5 + "에디터 대기 시간 초과");
             yield return null;
         }
         float editorMultiplier = editorCanvas.TestPlayScrollMultiplier;
@@ -346,28 +331,25 @@ public class ScrollSpeedPlayTests
         log.Add($"에디터 복귀 x{editorMultiplier:0.0} (\"{editorText}\")");
         Debug.Log($"[ScrollSpeedTest] S5: {string.Join(" → ", log)}");
 
-        Assert.AreEqual(3f, afterRestart, 1e-4f, "재시작");
-        Assert.AreEqual(4.2f, retryMultiplier, 1e-4f, "결과 다시 하기 데이터");
-        Assert.AreEqual(4.2f, returnMultiplier, 1e-4f, "결과 → 곡 선택 데이터");
-        Assert.AreEqual(4.2f, afterRetry, 1e-4f, "다시 하기 뒤 인게임");
-        Assert.AreEqual(4.2f, songSelectMultiplier, 1e-4f, "곡 선택");
-        Assert.AreEqual(6.6f, editorMultiplier, 1e-4f, "테스트 플레이 → 에디터");
-        Assert.AreEqual("x6.6", editorText);
-    }
+        Assert.AreEqual(3f, afterRestart, 1e-4f, S5 + "재시작");
+        Assert.AreEqual(4.2f, retryMultiplier, 1e-4f, S5 + "결과 다시 하기 데이터");
+        Assert.AreEqual(4.2f, returnMultiplier, 1e-4f, S5 + "결과 → 곡 선택 데이터");
+        Assert.AreEqual(4.2f, afterRetry, 1e-4f, S5 + "다시 하기 뒤 인게임");
+        Assert.AreEqual(4.2f, songSelectMultiplier, 1e-4f, S5 + "곡 선택");
+        Assert.AreEqual(6.6f, editorMultiplier, 1e-4f, S5 + "테스트 플레이 → 에디터");
+        Assert.AreEqual("x6.6", editorText, S5 + "에디터 배속 글자");
 
-    /// <summary>S6: 에디터 배속 도구 x6.0 → 테스트 플레이 낙하 속도가 6.0배 공식과 같다</summary>
-    [UnityTest]
-    public IEnumerator S6_EditorSpeedTool()
-    {
-        yield return WaitManagers();
-        // 에디터는 마지막 테스트 플레이 배속(PlayerData)으로 시작한다 (11/19). 이 테스트는 1.0에서 시작하도록 맞춘다 (끝나면 TearDown이 되돌림)
+        // ───── S6 ─────
+        const string S6 = "[S6 에디터 배속 도구] ";
+        // 에디터는 마지막 테스트 플레이 배속(PlayerData)으로 시작한다 (11/19). S5가 x6.6으로 남겼으므로 메모리 값을 1.0으로 되돌리고 에디터를 다시 연다 (파일은 [PlayerDataGuard]가 되돌림)
         GameManager.PlayerData.SetLastEditorTestPlayMultiplier(1f);
-        Assert.IsTrue(GameManager.Scene.Load(GameConstants.Scenes.Editor, new EditorEntryData { songId = Song, chartName = "배속 확인", level = 1 }));
+        EditorScene previous = UnityEngine.Object.FindFirstObjectByType<EditorScene>();
+        Assert.IsTrue(GameManager.Scene.Load(GameConstants.Scenes.Editor, new EditorEntryData { songId = Song, chartName = "배속 확인", level = 1 }), S6 + "에디터 불러오기");
         EditorScene editor = null;
-        float deadline = TestSpeed.Deadline(20f);
-        while ((editor = UnityEngine.Object.FindFirstObjectByType<EditorScene>()) == null || GameManager.Scene.IsLoading || !Get<bool>(editor, "isReady"))
+        deadline = TestSpeed.Deadline(20f);
+        while ((editor = UnityEngine.Object.FindFirstObjectByType<EditorScene>()) == null || editor == previous || GameManager.Scene.IsLoading || !Get<bool>(editor, "isReady"))
         {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "에디터 대기 시간 초과");
+            Assert.Less(Time.realtimeSinceStartup, deadline, S6 + "에디터 대기 시간 초과");
             yield return null;
         }
 
@@ -382,7 +364,7 @@ public class ScrollSpeedPlayTests
         session.AddNote(0, GameConstants.Editor.TicksPerBeat * 6, out _);
         session.AddNote(1, GameConstants.Editor.TicksPerBeat * 7, out _);
 
-        editor.GetType().GetMethod("OnAutoTestPlayRequested", Private).Invoke(editor, null);
+        Call(editor, "OnAutoTestPlayRequested");
         yield return null;
         yield return WaitInGameStarted();
 
@@ -390,15 +372,10 @@ public class ScrollSpeedPlayTests
         Debug.Log($"[ScrollSpeedTest] S6: 에디터 시작 x{startValue:0.0} (− 버튼 {(downAtStart ? "켜짐" : "꺼짐")}), + 50번 → \"{text}\", 인게임 배속 x{layer.ScrollMultiplier:0.0}, " +
                   $"낙하 속도 {layer.ScrollSpeed:0.####} (6.0배 공식 {expected:0.####}, 1.0배 {layer.BaseScrollSpeed:0.####} × 6 = {layer.BaseScrollSpeed * 6f:0.####})");
 
-        Assert.AreEqual(1f, startValue, "에디터는 저장된 테스트 플레이 배속(1.0)으로 시작");
-        Assert.IsFalse(downAtStart, "1.0에서는 − 버튼 꺼짐");
-        Assert.AreEqual("x6.0", text);
-        Assert.AreEqual(6f, layer.ScrollMultiplier, 1e-4f);
-        Assert.AreEqual(expected, layer.ScrollSpeed, 1e-4f);
-    }
-
-    private static void Set(object target, string field, object value)
-    {
-        target.GetType().GetField(field, Private).SetValue(target, value);
+        Assert.AreEqual(1f, startValue, S6 + "에디터는 저장된 테스트 플레이 배속(1.0)으로 시작");
+        Assert.IsFalse(downAtStart, S6 + "1.0에서는 − 버튼 꺼짐");
+        Assert.AreEqual("x6.0", text, S6 + "+ 50번 뒤 글자");
+        Assert.AreEqual(6f, layer.ScrollMultiplier, 1e-4f, S6 + "인게임 배속");
+        Assert.AreEqual(expected, layer.ScrollSpeed, 1e-4f, S6 + "낙하 속도 = 6.0배 공식");
     }
 }

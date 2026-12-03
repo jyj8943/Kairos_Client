@@ -10,6 +10,7 @@ using UnityEngine.TestTools;
 /// 인게임 마디선 실제 씬 확인 (ScrollSpeedPlayTests와 같은 방식: EnterPlayMode + Bootstrapper).
 /// Critical Velocity NORMAL 공식 채보를 테스트 플레이(자동 플레이, 0박부터)로 넘겨 확인한다 (공식 채보 파일은 고치지 않는다).
 /// </summary>
+[PlayerDataGuard]
 public class MeasureLinePlayTests
 {
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;

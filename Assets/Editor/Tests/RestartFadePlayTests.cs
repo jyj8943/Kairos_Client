@@ -1,25 +1,27 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using static PlayTestUtil;
 
 /// <summary>
 /// 인게임 재시작 암전 (11/28, F5 · 일시정지 → 다시 하기) 실제 흐름 확인. 이 테스트만 SkipLoadingOverlayForTests를 끈다.
 /// 암전 시간(덮기 0.5 · 최소 0.4 · 걷기 0.45초)은 unscaled라 재생 배율과 상관없이 실제 시간으로 잰다. 채보는 테스트 안에서 만든 노트 4개.
 /// - R1 재생 중 F5: 단계 순서 · 최소 0.4초 · 덮기 동안 알파 / 음악 계수 1 → 0 · 판 멈춤(노트 Refresh · 판정) · 키 무시(F5 연타 포함, 재시작 1회) · 새 판 상태.
+///   그 전에 [메트로놈 클릭 도중 F5]: 첫 클릭 뒤 · 마지막 클릭 전에 F5 → 바로 예약 0(옛 예약 취소), 새 판은 클릭 4개만 예약 · DSP 시각 = 곡 시간 변환값 · 모두 앞으로 울림 (옛 CountIn C6)
 /// - R2 일시정지 → 다시 하기 확인: 확인 팝업은 닫히고 일시정지 팝업은 덮는 동안 그대로, 음악은 멈춘 채, 새 판에서 팝업 없음.
+///   그 전에 [F5 즉시 다시 하기] (옛 KeyControl K6): 시작 RATE 0.00%, 플레이 중 실제 F5 → 다시 하기 · RATE 0.00%, ESC 일시정지 메뉴 키 안내,
+///   재시작 확인 팝업이 맨 위면 F5 무시 · 취소하면 일시정지 메뉴, 일시정지 중 실제 F5 → 다시 하기 · 팝업 닫힘 · RATE 0.00%
 /// - R3 테스트 플레이 + 불러오기 지연(TestExtraLoadSeconds 0.8초): 걷기는 불러오기(지연 · 정리) 끝 뒤, 같은 시작 위치.
 /// 기록은 남지 않는다 (chartId가 비어 있고, 결과 씬을 거치지 않는다). 일반 플레이 배속은 저장된 마지막 배속 그대로 쓴다 (PlayerData가 바뀌지 않게).
 /// </summary>
+[PlayerDataGuard]
 public class RestartFadePlayTests
 {
     private const string Song = TestCharts.OfficialSongId;
-    private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     private static readonly Key[] BlockedKeys = { Key.A, Key.F5, Key.Escape, Key.Digit1, Key.Digit2, Key.PageUp, Key.PageDown };
 
     private bool savedSkip;
@@ -51,12 +53,8 @@ public class RestartFadePlayTests
         yield return new ExitPlayMode();
     }
 
-    private static T Get<T>(object target, string field)
-    {
-        FieldInfo info = target.GetType().GetField(field, Private);
-        Assert.IsNotNull(info, $"필드 {field}가 없습니다");
-        return (T)info.GetValue(target);
-    }
+    /// <summary>같은 DSP 시각으로 볼 차이 (초, 옛 CountIn C6)</summary>
+    private const double DspTolerance = 1e-6;
 
     private static ChartData Chart()
     {
@@ -108,14 +106,106 @@ public class RestartFadePlayTests
         done(scene);
     }
 
-    private static IEnumerator Tap(Key key)
+    /// <summary>previous가 아닌 새 InGameScene이 플레이를 시작할 때까지 기다린다 (암전 로딩이 끝나야 IsLoading이 풀린다)</summary>
+    private static IEnumerator WaitNewPlaying(InGameScene previous, string step, System.Action<InGameScene> done)
     {
-        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState(key));
-        InputSystem.Update();
+        float deadline = TestSpeed.Deadline(20f);
+        while (true)
+        {
+            Assert.Less(Time.realtimeSinceStartup, deadline, step + "인게임 다시 시작 대기 시간 초과");
+            InGameScene scene = Object.FindFirstObjectByType<InGameScene>();
+            if (scene != null && scene != previous && !GameManager.Scene.IsLoading && Get<bool>(scene, "isPlaying"))
+            {
+                done(scene);
+                yield break;
+            }
+            yield return null;
+        }
+    }
+
+    /// <summary>판정 패널 RATE 글자 (InGameScene → Canvas_InGame → Img_JudgePanel)</summary>
+    private static string RateText(InGameScene scene)
+    {
+        Canvas_InGame canvas = Get<Canvas_InGame>(scene, "canvas");
+        Img_JudgePanel panel = Get<Img_JudgePanel>(canvas, "judgePanel");
+        return Get<TMPro.TMP_Text>(panel, "rate").text;
+    }
+
+    /// <summary>
+    /// [메트로놈 클릭 도중 F5] (옛 CountIn C6): 첫 클릭 뒤 · 마지막 클릭 전에 F5 → 이전 예약은 바로 취소되고 새 판의 클릭 4개만 남는다.
+    /// 옛 C6은 오버레이를 건너뛰었고, 여기는 재시작 암전(덮기 · 검은 화면 · 걷기)을 거친다.
+    /// </summary>
+    private static IEnumerator RestartDuringClicks(InGameScene scene, System.Action<InGameScene> done)
+    {
+        const string S = "[메트로놈 클릭 도중 F5] ";
+        double firstClick = scene.CountInClickSongTimes[0];
+        double lastClick = scene.CountInClickSongTimes[3];
+        float deadline = TestSpeed.Deadline(10f);
+        while (GameManager.Sound.SongTime <= firstClick)
+        {
+            Assert.Less(Time.realtimeSinceStartup, deadline, S + "첫 클릭 대기 시간 초과");
+            yield return null;
+        }
+        double restartSongTime = GameManager.Sound.SongTime;
+        Assert.Less(restartSongTime, lastClick, S + "클릭 도중 (마지막 클릭 전)");
+
+        InGameScene previous = scene;
+        Assert.IsTrue(scene.TestPressRestartKey(), S + "F5 재시작");
+        Assert.AreEqual(0, GameManager.Sound.ActiveScheduledSfxCount, S + "재시작 직후 이전 예약 취소");
         yield return null;
-        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
-        InputSystem.Update();
+        yield return WaitNewPlaying(previous, S, s => scene = s);
+
+        Assert.IsTrue(scene.UsesCountIn, S + "재시작 후: 시작 메트로놈 씀");
+        IReadOnlyList<double> songTimes = scene.CountInClickSongTimes;
+        IReadOnlyList<double> dspTimes = scene.CountInClickDspTimes;
+        Assert.AreEqual(4, songTimes.Count, S + "재시작 후: 클릭 곡 시간 4개");
+        Assert.AreEqual(4, dspTimes.Count, S + "재시작 후: 예약한 클릭 4개");
+        for (int i = 0; i < 4; i++)
+            Assert.AreEqual(GameManager.Sound.GetDspTimeOfSongTime(songTimes[i]), dspTimes[i], DspTolerance, $"{S}재시작 후: {i + 1}번째 클릭 DSP 시각");
+        Assert.AreEqual(4, GameManager.Sound.ActiveScheduledSfxCount, S + "재시작 후: 예약 중인 효과음 소스");
+        double dspNow = AudioSettings.dspTime;
+        foreach (double dsp in dspTimes) Assert.Greater(dsp, dspNow, S + "새 클릭은 모두 앞으로 울림");
+        Debug.Log($"[RestartFadePlayTest] C6: 재시작 곡 시간 {restartSongTime:0.###}초 (클릭 {firstClick:0.###} ~ {lastClick:0.###}초 사이) → 새 예약 {dspTimes.Count}개, 예약 소스 {GameManager.Sound.ActiveScheduledSfxCount}개");
+        done(scene);
+    }
+
+    /// <summary>
+    /// [F5 즉시 다시 하기] (옛 KeyControl K6): 플레이 중 · 일시정지 중 실제 F5는 다시 하기, 재시작 확인 팝업이 맨 위면 F5 무시. 시작 · 다시 하기 뒤 RATE 0.00%.
+    /// 옛 K6은 테스트 플레이 · 오버레이 건너뛰기였고, 여기는 일반 플레이 · 재시작 암전을 거친다.
+    /// </summary>
+    private static IEnumerator QuickRestartKeys(InGameScene scene, System.Action<InGameScene> done)
+    {
+        const string S = "[F5 즉시 다시 하기] ";
+        Assert.AreEqual("0.00%", RateText(scene), S + "시작: 판정 전 RATE 0%");
+
+        // 플레이 중: 실제 F5 키
+        InGameScene first = scene;
+        yield return Tap(Key.F5);
+        yield return WaitNewPlaying(first, S, s => scene = s);
+        Assert.AreEqual("0.00%", RateText(scene), S + "F5 다시 하기 뒤에도 0%");
+
+        // 일시정지 메뉴가 맨 위: 다시 하기 됨
+        InGameScene second = scene;
+        second.OnBack();
         yield return null;
+        Assert.IsTrue(GameManager.UI.TopPopup is Popup_Pause, S + "ESC → 일시정지 메뉴");
+        Popup_Pause pause = (Popup_Pause)GameManager.UI.TopPopup;
+        CollectionAssert.AreEqual(new[] { "↑↓ 이동", "Enter 선택", "F5 다시 하기", "ESC 계속" }, pause.KeyGuide.Describe(), S + "일시정지 메뉴 키 안내");
+
+        // 확인 팝업(재시작 확인)이 맨 위면 F5를 받지 않는다
+        Call(second, "OnClickRestart");
+        yield return null;
+        Assert.IsTrue(GameManager.UI.TopPopup is Popup_Confirm, S + "재시작 확인 팝업");
+        Assert.IsFalse(second.TestPressRestartKey(), S + "확인 팝업이 맨 위면 F5 무시");
+        GameManager.UI.TopPopup.OnCancelRequested();
+        yield return null;
+        Assert.IsTrue(GameManager.UI.TopPopup is Popup_Pause, S + "취소하면 일시정지 메뉴로");
+
+        yield return Tap(Key.F5);
+        yield return WaitNewPlaying(second, S, s => scene = s);
+        Assert.IsFalse(GameManager.UI.HasOpenPopup, S + "다시 시작하면 팝업이 닫혀 있다");
+        Assert.AreEqual("0.00%", RateText(scene), S + "일시정지 중 F5 뒤에도 0%");
+        done(scene);
     }
 
     private struct Sample
@@ -140,6 +230,8 @@ public class RestartFadePlayTests
         bool isTestPlay = kind == Case.TestPlaySlowLoad;
         InGameScene scene = null;
         yield return LoadInGame(isTestPlay ? TestPlayEntry() : NormalEntry(), s => scene = s);
+        if (kind == Case.F5Playing) yield return RestartDuringClicks(scene, s => scene = s);
+        if (kind == Case.PauseConfirm) yield return QuickRestartKeys(scene, s => scene = s);
         NoteJudge judge = Get<NoteJudge>(scene, "judge");
         NoteLayer layer = Get<NoteLayer>(scene, "noteLayer");
         ScoreCalculator score = Get<ScoreCalculator>(scene, "score");
@@ -177,7 +269,7 @@ public class RestartFadePlayTests
             pause = GameManager.UI.TopPopup as Popup_Pause;
             Assert.IsNotNull(pause, "ESC → 일시정지 메뉴");
             Assert.IsTrue(GameManager.Sound.IsMusicPaused, "일시정지 중 노래 멈춤");
-            typeof(InGameScene).GetMethod("OnClickRestart", Private).Invoke(scene, null);
+            Call(scene, "OnClickRestart");
             yield return null;
             Popup_Confirm confirm = GameManager.UI.TopPopup as Popup_Confirm;
             Assert.IsNotNull(confirm, "다시 하기 확인 팝업");
@@ -358,13 +450,13 @@ public class RestartFadePlayTests
     }
 
     [UnityTest]
-    public IEnumerator R1_F5WhilePlaying_FadeRestart()
+    public IEnumerator R1_F5DuringClicksThenWhilePlaying_FadeRestart()
     {
         yield return RunCase(Case.F5Playing);
     }
 
     [UnityTest]
-    public IEnumerator R2_PauseRestartConfirm_FadeRestart()
+    public IEnumerator R2_F5KeysThenPauseRestartConfirm_FadeRestart()
     {
         yield return RunCase(Case.PauseConfirm);
     }

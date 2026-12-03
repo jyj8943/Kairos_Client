@@ -19,6 +19,7 @@ using UnityEngine.TestTools;
 /// - G3 레이아웃 · 무작위: 띠 y 864~1080, Canvas 안, 가장 긴 TIP · 가는 곳 넘침 없음, TIP 20번 분포 · 연속 중복 0, 일러스트 1장 · 비었을 때 대체 배경
 /// 기록 · 마지막 선택은 바꾸지 않는다 (에디터는 새 채보로 열고 저장하지 않는다, 테스트 플레이는 기록하지 않는다).
 /// </summary>
+[PlayerDataGuard]
 public class LoadingPlayTests
 {
     private const string Song = TestCharts.OfficialSongId;

@@ -13,6 +13,7 @@ using UnityEngine.TestTools;
 /// G2. 2.0 · 8로 바꾸고 테스트 플레이 → 돌아오면 2.0 · 8 (테스트 플레이로 갈 때 저장)
 /// PlayerData.json의 마지막 선택은 테스트 앞뒤로 되돌린다.
 /// </summary>
+[PlayerDataGuard]
 public class EditorGridMemoryPlayTests
 {
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;

@@ -1,25 +1,27 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
+using static PlayTestUtil;
 
 /// <summary>
 /// 인게임 입장 연출 (12/3, 기획서 3-4 「입장 연출」) 실제 씬 확인 (EnterPlayMode). 이 테스트만 InGameScene.SkipInGameIntroForTests를 끈다.
 /// 연출 시간(1.3초)은 실제 시간(unscaled)이라 재생 배율과 상관없다. 채보는 테스트 안에서 만든 노트 몇 개짜리.
 /// - I1 일반 플레이: 시각별 값 (0 · 0.3 · 0.6 · 0.9 · 1.3초), 연출 중 노트 · 마디선 0개 · 노래 예약 없음, 입력 무시(키 · 테스트 경로 · 포커스),
+///   연출 중 F5는 다시 하기 막힘 → 되감기 소리 0 · 이동 · 클릭 · 일시정지 · 랭크 소리 0 · 로딩 시작 안 함 (옛 PauseResultSound P3),
 ///   끝 상태 = 연출 없이 시작한 상태 (요소별 비교), 판 시작 곡 시간 · 클릭 예약(연출 전 · 후 같음), 메트로놈 펄스 시각 = 클릭 시각
 /// - I2 다시 하기 3경로 (F5 · 일시정지 재시작 · 결과 다시 하기) 모두 연출, 일시정지 후 이어 하기는 연출 없음
-/// - I3 테스트 플레이 0박 시작 · 중간 시작(메트로놈 없음, 펄스 없음) 모두 연출 뒤 시작
+/// - I3 테스트 플레이 중간 시작(8박, 메트로놈 없음, 펄스 없음) · 0박 시작 모두 연출 뒤 시작.
+///   중간 시작은 클릭 예약 0 · 예약 효과음 0 · 시작 지연과 음원 시작 위치 = TestPlayRules.GetMusicStart · 첫 마디선 = 시작 박 (옛 CountIn C7.
+///   옛 C7은 공식 채보 48박 시작이었고 여기는 테스트 안에서 만든 채보 8박 시작)
 /// </summary>
+[PlayerDataGuard]
 public class InGameIntroPlayTests
 {
     private const string Song = TestCharts.OfficialSongId;
-    private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     private static readonly Key[] BlockedKeys = { Key.A, Key.F5, Key.Escape, Key.Digit1, Key.Digit2, Key.PageUp, Key.PageDown };
 
     private bool savedSkipIntro;
@@ -54,20 +56,6 @@ public class InGameIntroPlayTests
     }
 
     // ───── 준비 ─────
-
-    private static T Get<T>(object target, string field)
-    {
-        FieldInfo info = target.GetType().GetField(field, Private);
-        Assert.IsNotNull(info, $"필드 {field}가 없습니다");
-        return (T)info.GetValue(target);
-    }
-
-    private static void Call(object target, string method, params object[] args)
-    {
-        MethodInfo info = target.GetType().GetMethod(method, Private | BindingFlags.Public);
-        Assert.IsNotNull(info, $"메서드 {method}가 없습니다");
-        info.Invoke(target, args);
-    }
 
     private static ChartData Chart(float firstBeat, int count)
     {
@@ -131,16 +119,6 @@ public class InGameIntroPlayTests
             Assert.Less(Time.realtimeSinceStartup, deadline, "판 시작 대기 시간 초과");
             yield return null;
         }
-    }
-
-    private static IEnumerator Tap(Key key)
-    {
-        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState(key));
-        InputSystem.Update();
-        yield return null;
-        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
-        InputSystem.Update();
-        yield return null;
     }
 
     // ───── 값 읽기 ─────
@@ -227,14 +205,28 @@ public class InGameIntroPlayTests
         log.Append("| 초 | 기어 세로·알파 | 판정선 폭 | 틀 세로 | 키 오프셋·알파 | 키 마름모 0~3 | 판정선 마름모 크기·알파 | 카드 0~2 | 눈금 fill | 바늘 | 노트/마디선 |\n|---|---|---|---|---|---|---|---|---|---|---|\n");
         log.AppendLine(Row(scene, gear, canvas, judgeWidth, plateY, frameHeight, diamondScale));
 
-        // 연출 중: 입력 무시 (실제 키 + 테스트 경로 + 포커스 잃음), 노트 · 마디선 0개
+        // 연출 중 F5 (실제 키 · 테스트 경로): 다시 하기 막힘 → 되감기 0 · 클릭 0 · 씬 그대로 (옛 P3)
+        const string P3 = "[입장 연출 중 F5 소리] ";
+        SoundManager sound = GameManager.Sound;
+        int move0 = sound.UiMovePlayCount, click0 = sound.UiClickPlayCount, pause0 = sound.PausePlayCount, rank0 = sound.RankBadgePlayCount, retry0 = sound.RetryPlayCount;
+        yield return Tap(Key.F5);
+        Assert.IsFalse(scene.TestPressRestartKey(), P3 + "연출 중 F5 무시");
+        Assert.IsFalse(GameManager.Scene.IsLoading, P3 + "다시 하기 시작 안 함");
+        Assert.AreEqual(0, sound.RetryPlayCount - retry0, P3 + "되감기 소리");
+        Assert.AreEqual(0, sound.UiMovePlayCount - move0, P3 + "이동 소리");
+        Assert.AreEqual(0, sound.UiClickPlayCount - click0, P3 + "클릭 소리");
+        Assert.AreEqual(0, sound.PausePlayCount - pause0, P3 + "일시정지 소리");
+        Assert.AreEqual(0, sound.RankBadgePlayCount - rank0, P3 + "랭크 도장 소리");
+        Debug.Log($"[InGameIntroPlayTest] I1 입장 연출 중 F5 (옛 P3): 연출 중 {scene.IsIntroPlaying} · 되감기 {sound.RetryPlayCount - retry0} · 클릭 {sound.UiClickPlayCount - click0}");
+
+        // 연출 중: 입력 무시 (실제 키 + 테스트 경로 + 포커스 잃음), 노트 · 마디선 0개 (F5는 위에서 눌렀다)
         int brightnessBefore = scene.BackgroundBrightness;
         float speedBefore = Get<NoteLayer>(scene, "noteLayer").ScrollMultiplier;
-        foreach (Key key in BlockedKeys) yield return Tap(key);
+        foreach (Key key in BlockedKeys)
+            if (key != Key.F5) yield return Tap(key);
         scene.TestPress(0, 0.0);
         scene.TestTapSpeedKey(true);
         scene.TestTapBrightnessKey(true);
-        Assert.IsFalse(scene.TestPressRestartKey(), "연출 중 F5 무시");
         // 테스트 실행 중에는 포커스 자동 일시정지를 끄므로(IgnoreFocusPauseForTests) 이 호출 동안만 켠다
         bool savedIgnoreFocus = InGameScene.IgnoreFocusPauseForTests;
         InGameScene.IgnoreFocusPauseForTests = false;
@@ -416,6 +408,24 @@ public class InGameIntroPlayTests
         Debug.Log(log.ToString());
     }
 
+    /// <summary>
+    /// 곡 중간 테스트 플레이 (옛 CountIn C7): 클릭 0개 · 예약 효과음 0 · 시작 지연과 음원 시작 위치가 예전 규칙(TestPlayRules.GetMusicStart)과 같다 · −1마디 선 없음
+    /// </summary>
+    private static void AssertMidStartNoClicks(InGameScene scene, float startBeat, StringBuilder log)
+    {
+        string S = $"[{startBeat}박 중간 시작 메트로놈 없음] ";
+        Assert.IsFalse(scene.UsesCountIn, S + "곡 중간 테스트 플레이는 메트로놈 없음");
+        Assert.AreEqual(0, scene.CountInClickDspTimes.Count, S + "예약한 클릭");
+        Assert.AreEqual(0, GameManager.Sound.ActiveScheduledSfxCount, S + "예약 중인 효과음 소스");
+        TimingMap timing = Get<TimingMap>(scene, "timing");
+        TestPlayRules.MusicStart expected = TestPlayRules.GetMusicStart(timing.BeatToSeconds(startBeat));
+        Assert.AreEqual(expected.DelaySeconds, scene.StartDelaySeconds, 1e-9, S + "시작 지연 = 예전 규칙");
+        Assert.AreEqual(expected.StartPositionSeconds, Get<double>(scene, "musicStartPosition"), 1e-9, S + "음원 시작 위치 = 예전 규칙");
+        MeasureLineLayer lines = Get<MeasureLineLayer>(scene, "measureLineLayer");
+        Assert.AreEqual(timing.BeatToSeconds(startBeat), lines.GetTime(0), 1e-9, S + "첫 마디선 = 시작 박 (−1마디 선 없음)");
+        log.AppendLine($"C7: 시작 {startBeat}박, 시작 지연 {scene.StartDelaySeconds:0.###}초, 음원 시작 위치 {expected.StartPositionSeconds:0.###}초, 클릭 0개");
+    }
+
     private static IEnumerator CheckIntro(InGameScene scene, string path, StringBuilder log)
     {
         Assert.IsTrue(scene.IsRetryEntry, $"{path}: 다시 하기 진입");
@@ -432,7 +442,8 @@ public class InGameIntroPlayTests
     public IEnumerator I3_TestPlay_ZeroAndMidStart_IntroThenBegin()
     {
         StringBuilder log = new StringBuilder("[InGameIntroPlayTest] I3 테스트 플레이\n| 시작 | 메트로놈 | 입장 연출 | 판 시작 (연출 초) | 판 시작 곡 시간 | 펄스 |\n|---|---|---|---|---|---|\n");
-        foreach (float startBeat in new[] { 0f, 8f })
+        // 중간 시작을 먼저 한다: 0박 시작 판의 클릭 예약이 다음 판의 예약 효과음 수(옛 C7 확인)에 남지 않게
+        foreach (float startBeat in new[] { 8f, 0f })
         {
             InGameScene scene = null;
             yield return LoadInGame(TestPlayEntry(startBeat, false, Chart(4f, 8)), s => scene = s);
@@ -444,6 +455,7 @@ public class InGameIntroPlayTests
             Assert.Less(scene.BeginPlaySongTime, scene.MusicStartPosition, "판 시작은 노래 시작 전");
             Assert.LessOrEqual(scene.BeginPlaySongTime, scene.MusicStartPosition - scene.StartDelaySeconds + 0.02, "시작 지연 이상 앞에서 시작");
             Assert.AreEqual(startBeat == 0f ? 4 : 0, scene.PulseClickSongTimes.Count, "펄스는 예약한 클릭만");
+            if (startBeat > 0f) AssertMidStartNoClicks(scene, startBeat, log);
             log.Append($"| {startBeat}박 | {(scene.UsesCountIn ? "있음" : "없음")} | 있음 | {scene.IntroElapsedAtBegin:0.000} | {scene.BeginPlaySongTime:0.000} | {scene.PulseClickSongTimes.Count}개 |\n");
         }
         Debug.Log(log.ToString());

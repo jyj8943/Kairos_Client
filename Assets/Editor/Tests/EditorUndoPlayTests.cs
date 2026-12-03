@@ -16,6 +16,7 @@ using UnityEngine.UI;
 /// - 테스트 플레이 → 에디터로 돌아온 뒤에도 기록 · 도구가 남아 있음
 /// - 도구 키 1 · 2 (3은 없음) · 클릭 · ↑↓, 왼쪽 패널 도구 두 줄 배치와 사용법 한 줄
 /// </summary>
+[PlayerDataGuard]
 public class EditorUndoPlayTests
 {
     private const string Song = TestCharts.OfficialSongId;

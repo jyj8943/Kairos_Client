@@ -1,10 +1,10 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using static PlayTestUtil;
 
 /// <summary>
 /// 곡 끝 → 결과 (12/3, 기획서 3-4 「곡 끝 → 결과」) 실제 씬 확인 (EnterPlayMode, 재생 배율 TestSpeed.PlaybackRate, 오버레이 건너뛰기라 결과 시각에 바로 Load).
@@ -13,14 +13,25 @@ using UnityEngine.TestTools;
 ///   반짝 중 ESC 무시, 배너 · 소리 없음, 암전 시도 2.5초 · 결과 3.0초
 /// - E2 FULL COMBO (마지막 노트를 60ms 일찍 쳐 GREAT): 일찍 쳐도 판정 순간 진행률 1, 반짝 0 ~ 0.4초(배너 뒤), 배너 · 소리 판정 순간(0초) 같은 프레임,
 ///   파문 고리 한 줄 · 두께 3 → 1, 3.1초 뒤 고리 0개, 배너 2.4 · 3.0 · 3.5초 알파 1 · 점선 원만 회전, 암전 시도 3.5초 · 결과 4.0초
-/// - E3 ALL PERFECT: E2와 같은 흐름 (AP 소리)
-/// - E4 자동 플레이(테스트 플레이): 반짝은 하고 배너 · 소리 없이 일반 시간 (3.0초)
+/// - E3 ALL PERFECT: E2와 같은 흐름 (AP 소리). 그리고
+///   · 처음 판에서 F5 다시 하기(QuickRestart) 직후 ESC → 팝업 없음 · 이동 · 클릭 · 일시정지 · 랭크 소리 0, 새 판으로 계속 (옛 PauseResultSound P2)
+///   · 시작 배너 None · 안 돎, 판정 순간 배너 AllPerfect · 돎 · IsClearPlaying (옛 ClearBanner B1 · P2)
+///   · 판정 뒤 1.0초: 배너 시간 1.0 ~ 1.2초, 분침 · 시침 12시, 개수 = 전체, 콤보 알파 1 → ESC 무시(일시정지 안 됨 · 팝업 없음 · 소리 0) (옛 B1 · P2)
+///   · 판정 뒤 3.3초: 배너 보임 · 고리 0 · 전체 알파 1 · 콤보 알파 1 · 결과 전 (옛 B1)
+/// - E4 자동 플레이(테스트 플레이): 반짝은 하고 배너 · 소리 없이 일반 시간 (3.0초). 판정 순간 전부 PERFECT여도 배너 None · 안 돎 · 알파 0 (옛 ClearBanner B2.
+///   옛 B2는 직접 쳐서 전부 PERFECT인 테스트 플레이였다. 테스트 플레이 제외 규칙 자체는 EditMode ClearBannerTests가 본다)
+/// - 모든 종류: 시작 배너 None, 판정 순간 배너 종류 = 곡 끝 연출 종류, 배너가 도는지 = 배너 있는 종류인지
 /// </summary>
+[PlayerDataGuard]
 public class InGameEndPlayTests
 {
     private const string Song = TestCharts.OfficialSongId;
-    private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     private const float EarlyHitSeconds = 0.06f;
+    /// <summary>연출이 멈춘(3.1초) 뒤 · 암전(3.5초) 전에 남은 모습을 보는 판정 뒤 곡 시간 (초, 옛 ClearBanner B1)</summary>
+    private const float HeldCheckSeconds = 3.3f;
+
+    private SoundManager sound;
+    private int move0, click0, pause0, rank0;
 
     private static readonly float[] FlashReportTimes = { 0f, 0.1f, 0.2f, 0.4f };
     private static readonly float[] BannerReportTimes = { 2.4f, 3.0f, 3.5f };
@@ -43,18 +54,23 @@ public class InGameEndPlayTests
 
     // ───── 준비 ─────
 
-    private static T Get<T>(object target, string field)
+    /// <summary>메뉴 소리 카운터를 지금 값으로 기억한다 (옛 PauseResultSound P2)</summary>
+    private void MarkSounds()
     {
-        FieldInfo info = target.GetType().GetField(field, Private);
-        Assert.IsNotNull(info, $"필드 {field}가 없습니다");
-        return (T)info.GetValue(target);
+        sound = GameManager.Sound;
+        move0 = sound.UiMovePlayCount;
+        click0 = sound.UiClickPlayCount;
+        pause0 = sound.PausePlayCount;
+        rank0 = sound.RankBadgePlayCount;
     }
 
-    private static void Call(object target, string method, params object[] args)
+    /// <summary>MarkSounds 뒤 이동 · 클릭 · 일시정지 · 랭크 도장 소리가 하나도 없다</summary>
+    private void AssertNoMenuSounds(string what)
     {
-        MethodInfo info = target.GetType().GetMethod(method, Private | BindingFlags.Public);
-        Assert.IsNotNull(info, $"메서드 {method}가 없습니다");
-        info.Invoke(target, args);
+        Assert.AreEqual(0, sound.UiMovePlayCount - move0, $"{what}: 이동 소리");
+        Assert.AreEqual(0, sound.UiClickPlayCount - click0, $"{what}: 클릭 소리");
+        Assert.AreEqual(0, sound.PausePlayCount - pause0, $"{what}: 일시정지 소리");
+        Assert.AreEqual(0, sound.RankBadgePlayCount - rank0, $"{what}: 랭크 도장 소리");
     }
 
     /// <summary>숏노트 4개 + 마지막 롱노트 1개 (withLongLast) 또는 숏노트 5개</summary>
@@ -75,18 +91,20 @@ public class InGameEndPlayTests
 
     private static IEnumerator Load(InGameEntryData entry, System.Action<InGameScene> done)
     {
-        float deadline = TestSpeed.Deadline(20f);
-        while (!GameManager.IsInitialized || GameManager.Scene.IsLoading)
-        {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "전역 매니저 · 씬 로딩 대기 시간 초과");
-            yield return null;
-        }
+        yield return WaitManagers();
         Assert.IsTrue(GameManager.Scene.Load(GameConstants.Scenes.InGame, entry));
+        yield return WaitNewPlaying(null, done);
+    }
+
+    /// <summary>previous가 아닌 새 InGameScene이 플레이를 시작할 때까지 기다린다</summary>
+    private static IEnumerator WaitNewPlaying(InGameScene previous, System.Action<InGameScene> done)
+    {
+        float deadline = TestSpeed.Deadline(20f);
         while (true)
         {
             Assert.Less(Time.realtimeSinceStartup, deadline, "인게임 시작 대기 시간 초과");
             InGameScene scene = Object.FindFirstObjectByType<InGameScene>();
-            if (scene != null && !GameManager.Scene.IsLoading && Get<bool>(scene, "isPlaying"))
+            if (scene != null && scene != previous && !GameManager.Scene.IsLoading && Get<bool>(scene, "isPlaying"))
             {
                 done(scene);
                 yield break;
@@ -172,11 +190,29 @@ public class InGameEndPlayTests
 
         InGameScene scene = null;
         yield return Load(entry, s => scene = s);
+
+        // F5 다시 하기 직후 (로딩 중): ESC → 팝업 · 소리 0, 새 판으로 계속 (E3, 옛 P2)
+        if (kind == Case.AllPerfect)
+        {
+            const string P2 = "[다시 하기 중 ESC] ";
+            MarkSounds();
+            Assert.IsTrue((bool)Call(scene, "QuickRestart", "테스트"), P2 + "F5 다시 하기 시작");
+            scene.OnBack();
+            yield return null;
+            Assert.IsFalse(GameManager.UI.HasOpenPopup, P2 + "다시 하기 중 ESC → 팝업 없음");
+            AssertNoMenuSounds(P2 + "다시 하기 중 ESC");
+            InGameScene.TestNormalChart = Chart(false);
+            InGameScene old = scene;
+            yield return WaitNewPlaying(old, s => scene = s);
+        }
+
         NoteJudge judge = Get<NoteJudge>(scene, "judge");
         Canvas_InGame canvas = Get<Canvas_InGame>(scene, "canvas");
         Popup_Pause pause = Get<Popup_Pause>(scene, "pausePopup");
         ClearBanner banner = canvas.Banner;
         StringBuilder log = new StringBuilder($"[InGameEndPlayTest] {kind} (재생 배율 x{TestSpeed.CurrentRate})\n");
+        Assert.AreEqual(ClearType.None, banner.Type, "[시작] 연출 없음");
+        Assert.IsFalse(banner.IsPlaying, "[시작] 배너 안 돎");
 
         // 진행률 기준 = 마지막 노트 끝 시각 (롱노트는 끝)
         double lastEnd = 0;
@@ -232,6 +268,7 @@ public class InGameEndPlayTests
                     double at = note.Time - (kind == Case.FullCombo && lastNote ? EarlyHitSeconds : 0);
                     if (now >= at)
                     {
+                        Assert.IsFalse(Get<bool>(scene, "isPaused"), "[노트 치기] 포커스를 잃어 일시정지되면 안 된다 (옛 ClearBanner B1)");
                         scene.TestPress(note.Lane, at);
                         noteIndex++;
                         if (judge.AllJudged)
@@ -262,6 +299,7 @@ public class InGameEndPlayTests
 
         // 판정 뒤 프레임마다 기록
         List<Sample> samples = new List<Sample>();
+        bool noonChecked = false, apEscPending = false, apEscChecked = false, heldChecked = false;
         bool escChecked = false;
         double fadeTriedAt = -1;
         int soundCount = 0;
@@ -301,6 +339,69 @@ public class InGameEndPlayTests
             };
             samples.Add(s);
 
+            // 판정 순간 첫 프레임: 배너 종류 · 돎 (옛 ClearBanner B1 · B2, PauseResultSound P2)
+            if (samples.Count == 1)
+            {
+                const string J = "[판정 순간] ";
+                Assert.AreEqual(expected, banner.Type, J + "배너 종류 = 곡 끝 연출 종류");
+                Assert.AreEqual(InGameEndTimeline.HasBanner(expected), banner.IsPlaying, J + "배너 있는 종류만 연출이 돈다");
+                if (kind == Case.AllPerfect) Assert.IsTrue(canvas.IsClearPlaying, J + "ALL PERFECT 연출 중");
+                if (kind == Case.AutoPlay)
+                {
+                    Assert.IsTrue(Get<ScoreCalculator>(scene, "score").IsAllPerfect, J + "전부 PERFECT");
+                    Assert.AreEqual(ClearType.None, banner.Type, J + "테스트 플레이는 연출 없음");
+                    Assert.IsFalse(banner.IsPlaying, J + "테스트 플레이 배너 안 돎");
+                    Assert.AreEqual(0f, banner.GetComponent<CanvasGroup>().alpha, J + "테스트 플레이 배너 숨김");
+                }
+            }
+
+            // ALL PERFECT 연출 1.0초 · ESC · 3.3초 (E3, 옛 ClearBanner B1 · PauseResultSound P2)
+            if (kind == Case.AllPerfect)
+            {
+                if (apEscPending)
+                {
+                    const string E = "[AP 연출 중 ESC] ";
+                    apEscPending = false;
+                    apEscChecked = true;
+                    Assert.IsFalse(Get<bool>(scene, "isPaused"), E + "ESC로 일시정지되지 않음");
+                    Assert.IsFalse(GameManager.UI.HasOpenPopup, E + "일시정지 팝업 안 열림");
+                    AssertNoMenuSounds(E + "ALL PERFECT 연출 중 ESC");
+                }
+                if (!noonChecked && s.Waited >= 1.0f)
+                {
+                    const string N = "[AP 연출 1.0초] ";
+                    noonChecked = true;
+                    float atNoon = banner.Elapsed;
+                    Assert.That(atNoon, Is.InRange(1.0f, 1.2f), N + "연출 시작(판정 순간)부터 곡 시간으로 1.0초 뒤");
+                    Assert.AreEqual(0f, Mathf.DeltaAngle(0f, banner.MinuteHand.rectTransform.localEulerAngles.z), 1e-3f, N + "분침 12시");
+                    Assert.AreEqual(0f, Mathf.DeltaAngle(0f, banner.HourHand.rectTransform.localEulerAngles.z), 1e-3f, N + "시침 12시");
+                    banner.CountText.ForceMeshUpdate();
+                    Assert.AreEqual(judge.Notes.Count.ToString(), banner.CountText.GetParsedText(), N + "개수 = 전체");
+                    Assert.AreEqual("/ " + judge.Notes.Count, banner.CountTotal.text, N + "전체 개수");
+                    Assert.AreEqual(1f, canvas.Combo.Group.alpha, 1e-4f, N + "연출 중 콤보는 쉬어도 숨지 않음");
+                    log.AppendLine($"AP 연출 1.0초 확인 시각 {atNoon:0.000}초 (분침 · 시침 0°, 개수 {banner.CountText.GetParsedText()} {banner.CountTotal.text})");
+
+                    // 연출 중 ESC → 무시 (일시정지 팝업 안 열림, 소리 없음). 결과는 다음 프레임에 본다
+                    Assert.IsTrue(canvas.IsClearPlaying, "[AP 연출 중 ESC] ALL PERFECT 연출 중");
+                    MarkSounds();
+                    LogAssert.Expect(LogType.Log, new System.Text.RegularExpressions.Regex("곡 끝 연출 중 ESC 무시"));
+                    scene.OnBack();
+                    apEscPending = true;
+                }
+                if (!heldChecked && s.Waited >= HeldCheckSeconds)
+                {
+                    const string H = "[AP 연출 3.3초] ";
+                    heldChecked = true;
+                    ClearBannerFrame held = banner.Frame;
+                    Assert.IsTrue(held.Visible, H + "연출 3.3초 보임");
+                    Assert.AreEqual(0, banner.ActiveRippleCount, H + "연출 3.1초 뒤 고리 모두 꺼짐");
+                    Assert.AreEqual(1f, held.RootAlpha, 1e-4f, H + "사라지지 않음");
+                    Assert.AreEqual(1f, canvas.Combo.Group.alpha, 1e-4f, H + "콤보 숫자 흐려지지 않음");
+                    Assert.IsFalse(Get<bool>(scene, "isFinished"), H + "4초 전에는 결과 전");
+                    log.AppendLine($"AP 연출 {HeldCheckSeconds}초: 전체 알파 {held.RootAlpha:0.00} · 콤보 알파 {canvas.Combo.Group.alpha:0.00} · 고리 {banner.ActiveRippleCount}");
+                }
+            }
+
             // 이미지에 적용된 값 = 순수 함수 값
             InGameEndFlashFrame f = InGameEndTimeline.EvaluateFlash(s.Waited);
             Assert.AreEqual(f.Visible && f.RingAlpha > 0f, canvas.EndFlashRing.enabled, $"{s.Waited:0.000}초 링 켜짐");
@@ -335,6 +436,12 @@ public class InGameEndPlayTests
             if (fadeTriedAt < 0 && Get<bool>(scene, "isFadeTried")) fadeTriedAt = s.Waited;
         }
         double finishedAfter = Get<double>(scene, "finishedAfterJudged");
+        if (kind == Case.AllPerfect)
+        {
+            Assert.IsTrue(noonChecked, "[AP 연출 1.0초] 확인한 프레임이 있다");
+            Assert.IsTrue(apEscChecked, "[AP 연출 중 ESC] 다음 프레임을 확인했다");
+            Assert.IsTrue(heldChecked, "[AP 연출 3.3초] 확인한 프레임이 있다");
+        }
 
         // 반짝 시각별 값
         Assert.Greater(samples.Count, 10, "판정 뒤 프레임 기록");
@@ -437,13 +544,13 @@ public class InGameEndPlayTests
     }
 
     [UnityTest]
-    public IEnumerator E3_AllPerfect_BannerSoundAt04_HoldUntilFade_ResultAt4()
+    public IEnumerator E3_AllPerfect_RestartEsc_BannerNoonEscHeld_ResultAt4()
     {
         yield return RunCase(Case.AllPerfect);
     }
 
     [UnityTest]
-    public IEnumerator E4_AutoPlay_FlashNoBannerNoSound_ResultAt3()
+    public IEnumerator E4_AutoPlayTestPlay_AllPerfectNoBanner_ResultAt3()
     {
         yield return RunCase(Case.AutoPlay);
     }

@@ -21,6 +21,7 @@ using UnityEngine.TestTools;
 /// - 결과 화면까지 가므로 PlayerData.json에 기록이 남을 수 있다. 실행 전 파일을 복사해 두고 되돌린다.
 /// </summary>
 [Explicit("공식 채보 AP 콤보 검사: 공식 채보가 추가·수정될 때만 category OfficialCharts로 골라 돌린다 (커밋 전 !Slow 실행에 끼지 않게)")]
+[PlayerDataGuard]
 public class OfficialChartApComboPlayTests
 {
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;

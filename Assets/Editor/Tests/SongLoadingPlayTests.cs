@@ -1,30 +1,31 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.LowLevel;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using static PlayTestUtil;
+using static TransitionTestUtil;
 
 /// <summary>
 /// 곡 로딩 · 시계 오버레이 (기획서 3-8 「곡 로딩」, 11/26 와이어프레임 21_SongLoading_Clock) 실제 흐름 확인.
 /// 이 테스트만 GameSceneManager.SkipLoadingOverlayForTests를 끄고 오버레이 경로를 탄다.
 /// - L1 곡 선택 Enter → 곡 로딩 → 인게임: 단계 순서 (열기 끝 0.95 뒤 OnExit · 로드, 바늘 12시 T ≥ 2.4초, 암전 끝 → 정리 → 걷힘 끝 ≥ T+1.15, 전체 ≥ 3.55초,
 ///   OnEnter와 첫 클릭은 걷힘 끝 뒤), 바늘 fillAmount 표 (줄지 않음), 로딩 중 ESC · Enter · ↓ 무시
-/// - L2 결과 다시 하기 → 같은 곡 로딩 (결과 위에 덮음)
+///   + 같은 전환에서 미리 듣기: 누른 순간 줄이기 시작 · 로딩 화면이 다 덮기 전 멈춤 · 인게임 노래와 겹침 0 (옛 BgmPlayTests B3),
+///     0.2~0.5초에 멈춤 · 로드 시작 뒤 0프레임 · 끝나면 미리 듣기 꺼짐 (옛 SongPreviewPlayTests P3 뒤)
+/// - 결과 다시 하기 → 같은 곡 로딩 (옛 L2)은 BgmPlayTests.B2의 다시 하기 버튼 구간으로 옮겼다 (FollowSongLoading · CheckSteps를 같이 쓴다)
 /// - L3 배치 (README 배치표) · Canvas 안 · 넘침 · 긴 제목 · 긴 채보 이름 흐름 · BadgeRow 가운데
 /// - L4 로딩이 늦을 때 바늘이 12시 직전에서 멈추고 줄어들지 않음 (오버레이만 직접 연다)
-/// 일반 플레이로 들어가지만 마지막 배속은 지금 저장된 값 그대로 쓰고, 결과는 자동 플레이로 표시해 기록을 남기지 않는다.
+/// 일반 플레이로 들어가지만 마지막 배속은 지금 저장된 값 그대로 쓴다.
 /// </summary>
+[PlayerDataGuard]
 public class SongLoadingPlayTests
 {
     private const string Song = TestCharts.OfficialSongId;
-    private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
 
     private bool savedSkip;
     private InputSettings.EditorInputBehaviorInPlayMode savedEditorBehavior;
@@ -38,9 +39,7 @@ public class SongLoadingPlayTests
         savedEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
         savedBackground = InputSystem.settings.backgroundBehavior;
         yield return new EnterPlayMode();
-        Application.runInBackground = true;
-        InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-        InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        PrepareInput();
     }
 
     [UnityTearDown]
@@ -52,48 +51,7 @@ public class SongLoadingPlayTests
         yield return new ExitPlayMode();
     }
 
-    private static T Get<T>(object target, string field)
-    {
-        FieldInfo info = target.GetType().GetField(field, Private);
-        Assert.IsNotNull(info, $"필드 {field}가 없습니다");
-        return (T)info.GetValue(target);
-    }
-
-    private static void Call(object target, string method)
-    {
-        MethodInfo info = target.GetType().GetMethod(method, Private);
-        Assert.IsNotNull(info, $"메서드 {method}가 없습니다");
-        info.Invoke(target, null);
-    }
-
     private static float LastSpeed => PlayerDataManager.HasInstance ? GameManager.PlayerData.LastScrollMultiplier : 1f;
-
-    private static IEnumerator LoadAndWait(string sceneName, object data)
-    {
-        float deadline = Time.realtimeSinceStartup + 20f;
-        while (!GameManager.IsInitialized || GameManager.Scene.IsLoading)
-        {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "전역 매니저·씬 로딩 대기 시간 초과");
-            yield return null;
-        }
-        Assert.IsTrue(GameManager.Scene.Load(sceneName, data), $"{sceneName} 불러오기 시작");
-        while (GameManager.Scene.IsLoading || SceneManager.GetActiveScene().name != sceneName || GameManager.Scene.Current == null || !GameManager.Scene.Current.IsEntered)
-        {
-            Assert.Less(Time.realtimeSinceStartup, deadline, $"{sceneName} 대기 시간 초과");
-            yield return null;
-        }
-        yield return null;
-    }
-
-    private static IEnumerator Tap(Key key)
-    {
-        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState(key));
-        InputSystem.Update();
-        yield return null;
-        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
-        InputSystem.Update();
-        yield return null;
-    }
 
     private static IEnumerator TapBlockedKeys()
     {
@@ -242,44 +200,60 @@ public class SongLoadingPlayTests
     }
 
     [UnityTest]
-    public IEnumerator L1_SongSelectEnter_SongLoading_InGame()
+    public IEnumerator L1_SongSelectEnter_SongLoading_InGame_PreviewStops()
     {
         yield return LoadAndWait(GameConstants.Scenes.SongSelect, new SongSelectEntryData
         {
             songId = Song, chartType = ChartType.Official, chartId = TestCharts.OfficialChartId, scrollMultiplier = LastSpeed
         });
         Canvas_SongSelect songSelect = Object.FindFirstObjectByType<Canvas_SongSelect>();
-        GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+        SoundManager sound = GameManager.Sound;
+        // 옛 B3: 미리 듣기 음량으로 줄이기 시작을 보므로 메인 · 음악 음량을 1로 둔다 (끝나면 되돌림)
+        float savedMaster = sound.MasterVolume, savedMusic = sound.MusicVolume;
+        sound.MasterVolume = 1f;
+        sound.MusicVolume = 1f;
+        try
+        {
+            // 미리 듣기가 다 커진 뒤 0.3초 (옛 B3)
+            yield return PlayTestUtil.WaitUntil(() => sound.IsPreviewSourcePlaying && sound.PreviewFade >= 1f, 15f, "[B3 미리 듣기] 미리 듣기 시작");
+            yield return WaitRealtime(0.3f);
+            GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
 
-        Call(songSelect, "StartGame");
-        StringBuilder log = new StringBuilder($"[SongLoadingPlayTest] L1 곡 선택 Enter → 곡 로딩 → 인게임 (재생 배율 x{TestSpeed.CurrentRate}, 오버레이는 실제 시간)\n");
-        yield return FollowSongLoading(GameConstants.Scenes.SongSelect, selected, log);
-        CheckSteps(GameConstants.Scenes.SongSelect, log);
-        Debug.Log(log.ToString());
-    }
+            LeaveWatch leave = new LeaveWatch();
+            LoadingWatch preview = new LoadingWatch();
+            leave.Begin(true);
+            Call(songSelect, "StartGame");
+            Assert.IsTrue(GameManager.Scene.IsSongLoading, "[B3 미리 듣기] 곡 로딩 시작");
+            leave.TakeSounds();
+            StringBuilder log = new StringBuilder($"[SongLoadingPlayTest] L1 곡 선택 Enter → 곡 로딩 → 인게임 (재생 배율 x{TestSpeed.CurrentRate}, 오버레이는 실제 시간)\n");
+            yield return Parallel(
+                FollowSongLoading(GameConstants.Scenes.SongSelect, selected, log),
+                WatchLeave(GameConstants.Scenes.InGame, leave, true),
+                WatchLoading(GameConstants.Scenes.InGame, preview));
+            CheckSteps(GameConstants.Scenes.SongSelect, log);
 
-    [UnityTest]
-    public IEnumerator L2_ResultRetry_SongLoading_InGame()
-    {
-        ScoreCalculator score = new ScoreCalculator(1);
-        score.Add(JudgeType.Perfect);
-        ResultData result = ResultData.FromScore(score);
-        result.songId = Song;
-        result.songTitle = "Critical Velocity";
-        result.chartType = ChartType.Official;
-        result.difficulty = GameConstants.Chart.DifficultyNormal;
-        result.level = 7;
-        result.isAutoPlay = true; // 기록을 남기지 않게
-        result.retryEntry = InGameLauncher.CreateNormalEntry(Song, TestCharts.OfficialChartId, ChartType.Official, LastSpeed);
-        result.returnTarget = new ResultReturnTarget { sceneName = GameConstants.Scenes.SongSelect, sceneData = new SongSelectEntryData { songId = Song } };
-        yield return LoadAndWait(GameConstants.Scenes.Result, result);
-        GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            // 옛 BgmPlayTests B3: 누른 순간 미리 듣기 줄이기 시작 · 로딩 화면이 다 덮기 전 멈춤 · 겹침 0
+            log.Append("  미리 듣기 (옛 B3, 시각은 입력 기준 초) " + leave.Row("곡 선택 → 곡 로딩 (미리 듣기)"));
+            Assert.That(leave.FadeStartAt, Is.InRange(0f, 0.05f), "[B3 미리 듣기] 누른 순간 미리 듣기 줄이기 시작");
+            Assert.Greater(leave.CoveredAt, leave.StoppedAt, "[B3 미리 듣기] 로딩 화면이 다 덮기 전에 멈춤");
+            Assert.AreEqual(0, leave.OverlapFrames, "[B3 미리 듣기] 미리 듣기 + 인게임 노래 겹침");
 
-        Call(Object.FindFirstObjectByType<ResultScene>(), "Retry");
-        StringBuilder log = new StringBuilder($"[SongLoadingPlayTest] L2 결과 다시 하기 → 곡 로딩 → 인게임 (재생 배율 x{TestSpeed.CurrentRate})\n");
-        yield return FollowSongLoading(GameConstants.Scenes.Result, selected, log);
-        CheckSteps(GameConstants.Scenes.Result, log);
-        Debug.Log(log.ToString());
+            // 옛 SongPreviewPlayTests P3 뒤: 0.2~0.5초에 멈춤 · 로드 시작 뒤 0프레임 · 인게임 노래와 겹침 0
+            log.AppendLine($"  미리 듣기 (옛 SongPreview P3): 멈춤 {preview.PreviewStoppedAt:0.000}초, 로드 시작 뒤 미리 듣기 {preview.CoveredPreviewFrames}프레임, 인게임 노래와 겹침 {preview.OverlapFrames}프레임");
+            Assert.That(preview.PreviewStoppedAt, Is.InRange(0.2f, 0.5f), "[P3 미리 듣기] 열기 연출(1.1초) 중 0.3초 만에 멈춤");
+            Assert.AreEqual(0, preview.CoveredPreviewFrames, "[P3 미리 듣기] 로드 시작 뒤 미리 듣기 프레임");
+            Assert.AreEqual(0, preview.OverlapFrames, "[P3 미리 듣기] 인게임 노래와 겹침");
+            Assert.IsFalse(sound.IsPreviewPlaying, "[P3 미리 듣기] 인게임에서 미리 듣기 꺼짐");
+            Debug.Log(log.ToString());
+        }
+        finally
+        {
+            if (SoundManager.HasInstance)
+            {
+                sound.MasterVolume = savedMaster;
+                sound.MusicVolume = savedMusic;
+            }
+        }
     }
 
     [UnityTest]

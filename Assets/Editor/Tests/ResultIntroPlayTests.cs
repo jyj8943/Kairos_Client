@@ -1,37 +1,35 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
+using static PlayTestUtil;
+using static ResultTestUtil;
 
 /// <summary>
 /// 결과 등장 연출 · 건너뛰기 · 「테스트 후 결과 보기」 (기획서 3-5 · 3-6, 11/20) 실제 씬 확인.
 /// 이 테스트만 ResultScene.SkipResultIntroForTests를 끈다 (등장 연출이 돈다). 결과는 테스트 안에서 만든 ResultData(Critical Velocity NORMAL 표시)로 들어간다.
-/// 기록은 남지 않는다 (다시 하기 데이터가 테스트 플레이라 기록하지 않음).
+/// 기록은 남지 않는다 (다시 하기 데이터가 테스트 플레이라 기록하지 않음). 마지막 선택 등 저장 파일은 [PlayerDataGuard]가 되돌린다.
 /// - I1 암전 로딩으로 들어가 걷히는 동안 값 요소 숨김 → OnEnter부터 단계 시작 시각 · t별 값 · 끝 상태 최종 글자 (NEW RECORD 3개 · FC 있음)
 /// - I2 NEW RECORD · FC 없는 판: 같은 단계 시작 시각이 I1과 같음 (밀리지 않음)
-/// - I3 연출 중 Enter · Esc · F5 · Enter 버튼 · 다시 하기 버튼 → 건너뛰기만 (씬 그대로) → 다음 입력에 이동 · 다시 하기. 같은 프레임 Enter + Esc는 한 번만
-/// - I4 테스트 플레이 결과: Init 직후 끝 상태 (카이로스 Talk · 대화창도), 첫 Enter에 돌아가기
+/// - 옛 I3 (연출 중 입력은 건너뛰기만 → 다음 입력에 이동) · I4 (테스트 플레이 결과 Init 직후 끝 상태)는 PauseResultSoundPlayTests R1 · R2로 옮겼다
 /// - I7 카이로스 · 대화창 (11/25): 배치(Canvas 안 · 겹침) · 글자 넘침, 4.1초에 건너뛰기 → 튐 없이 끝 상태 → 다음 Enter에 이동
 /// - I5 스위치: 꺼짐이면 테스트 플레이 · 자동 테스트 끝 → Result 로드 0회로 에디터, 켜짐이면 결과(연출 없음) → Enter로 에디터. 저장값 유지 · 설명 줄 배치
 /// </summary>
+[PlayerDataGuard]
 public class ResultIntroPlayTests
 {
     private const string Song = TestCharts.OfficialSongId;
-    private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
 
     private bool savedSkipIntro;
     private bool savedSkipOverlay;
     private InputSettings.EditorInputBehaviorInPlayMode savedEditorBehavior;
     private InputSettings.BackgroundBehavior savedBackground;
-    private LastSelectionSaveData savedSelection;
     private int resultLoads;
 
     [UnitySetUp]
@@ -54,12 +52,6 @@ public class ResultIntroPlayTests
     public IEnumerator TearDown()
     {
         SceneManager.sceneLoaded -= CountResult;
-        if (savedSelection != null && PlayerDataManager.HasInstance)
-        {
-            GameManager.PlayerData.LastSelection.CopyFrom(savedSelection);
-            GameManager.PlayerData.Save();
-        }
-        savedSelection = null;
         ResultScene.SkipResultIntroForTests = savedSkipIntro;
         GameSceneManager.SkipLoadingOverlayForTests = savedSkipOverlay;
         InputSystem.settings.editorInputBehaviorInPlayMode = savedEditorBehavior;
@@ -70,13 +62,6 @@ public class ResultIntroPlayTests
     private void CountResult(Scene scene, LoadSceneMode mode)
     {
         if (scene.name == GameConstants.Scenes.Result) resultLoads++;
-    }
-
-    private static T Get<T>(object target, string field)
-    {
-        FieldInfo info = target.GetType().GetField(field, Private);
-        Assert.IsNotNull(info, $"필드 {field}가 없습니다");
-        return (T)info.GetValue(target);
     }
 
     private static ChartData SmallChart()
@@ -128,16 +113,6 @@ public class ResultIntroPlayTests
         return r;
     }
 
-    private static IEnumerator WaitManagers()
-    {
-        float deadline = Time.realtimeSinceStartup + 20f;
-        while (!GameManager.IsInitialized || GameManager.Scene.IsLoading)
-        {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "전역 매니저 대기 시간 초과");
-            yield return null;
-        }
-    }
-
     /// <summary>결과 씬을 바로(오버레이 없이) 불러와 OnEnter까지 기다린다</summary>
     private static IEnumerator LoadResult(ResultData data, System.Action<ResultScene> done)
     {
@@ -154,30 +129,6 @@ public class ResultIntroPlayTests
             yield return null;
         }
         done(scene);
-    }
-
-    private static IEnumerator Tap(params Key[] keys)
-    {
-        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState(keys));
-        InputSystem.Update();
-        yield return null;
-        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
-        InputSystem.Update();
-        yield return null;
-    }
-
-    /// <summary>값 요소 CanvasGroup 알파들 (패널 안, CanvasGroup이 붙은 것)</summary>
-    private static List<float> ValueAlphas(Canvas_Result canvas)
-    {
-        List<float> list = new List<float>();
-        Transform panel = canvas.transform.Find("Img_ResultPanel");
-        foreach (CanvasGroup g in panel.GetComponentsInChildren<CanvasGroup>(true))
-        {
-            // 흐르는 제목 글자의 CanvasGroup은 연출이 아니라 마퀴가 쓴다 (연출 알파는 그 칸에 있다)
-            if (g.GetComponent<UIMarqueeText>() == null && g.GetComponentInParent<UIMarqueeText>(true) != null) continue;
-            list.Add(g.alpha);
-        }
-        return list;
     }
 
     private static string Snapshot(Canvas_Result c)
@@ -281,60 +232,6 @@ public class ResultIntroPlayTests
         }
         Debug.Log("[ResultIntroPlayTest] 단계 시작 시각 (OnEnter = 0)\n" + table);
         Debug.Log("[ResultIntroPlayTest] t별 값\n" + string.Join("\n", snaps));
-    }
-
-    [UnityTest]
-    public IEnumerator I3_SkipOnlyOnce_ThenMove()
-    {
-        string[] kinds = { "Enter", "Esc", "F5", "Enter 버튼", "다시 하기 버튼", "Enter+Esc 같은 프레임" };
-        List<string> log = new List<string>();
-        foreach (string kind in kinds)
-        {
-            ResultScene scene = null;
-            yield return LoadResult(CvNormalResult(false), s => scene = s);
-            Canvas_Result canvas = scene.Canvas;
-            Assert.IsTrue(canvas.IsIntroPlaying, kind + ": 연출 중");
-            float skipAt = kind == "Enter" ? 2f : 0.8f; // 카이로스 입 전환 도중(4.1초)은 I7
-            float wait = Time.realtimeSinceStartup + 10f;
-            while (canvas.IntroTime < skipAt && Time.realtimeSinceStartup < wait) yield return null;
-            int retry0 = canvas.TestRetryCount, return0 = canvas.TestReturnCount;
-            float skippedAt = canvas.IntroTime;
-
-            yield return SendInput(kind, canvas);
-            Assert.IsFalse(canvas.IsIntroPlaying, kind + ": 건너뜀");
-            Assert.IsTrue(canvas.IntroFrame.IsFinished, kind + ": 끝 상태");
-            AssertKairosFinished(canvas, kind);
-            Assert.AreEqual(SongSelectRecordFormat.FormatScore(Get<ResultData>(scene, "result").score), Get<TMP_Text>(canvas, "scoreText").text, kind + ": 최종 점수");
-            Assert.AreEqual(retry0, canvas.TestRetryCount, kind + ": 다시 하기 안 함");
-            Assert.AreEqual(return0, canvas.TestReturnCount, kind + ": 돌아가기 안 함");
-            Assert.IsFalse(GameManager.Scene.IsLoading, kind + ": 씬 그대로");
-            Assert.AreEqual(GameConstants.Scenes.Result, SceneManager.GetActiveScene().name);
-
-            // 다음 입력: 이동 · 다시 하기
-            string second = kind.StartsWith("Enter+Esc") ? "Enter" : kind;
-            yield return SendInput(second, canvas);
-            bool moved = canvas.TestRetryCount == retry0 + 1 || canvas.TestReturnCount == return0 + 1;
-            Assert.IsTrue(moved, kind + ": 다음 입력에 이동 / 다시 하기");
-            Assert.AreEqual(1, (canvas.TestRetryCount - retry0) + (canvas.TestReturnCount - return0), kind + ": 한 번만");
-            log.Add($"{kind}: {skippedAt:0.00}초에 건너뜀 → 다음 입력에 {(canvas.TestRetryCount > retry0 ? "다시 하기" : "돌아가기")} 1번");
-
-            float deadline = Time.realtimeSinceStartup + 20f;
-            while (GameManager.Scene.IsLoading || SceneManager.GetActiveScene().name == GameConstants.Scenes.Result)
-            {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "이동 대기 시간 초과");
-                yield return null;
-            }
-            yield return WaitManagers();
-        }
-        Debug.Log("[ResultIntroPlayTest] 건너뛰기: " + string.Join(" / ", log));
-    }
-
-    private static void AssertKairosFinished(Canvas_Result canvas, string label)
-    {
-        Assert.AreEqual(1f, canvas.KairosTalkImage.color.a, label + ": Talk 알파 1");
-        Assert.AreEqual(canvas.KairosBasePosition, canvas.KairosRect.anchoredPosition, label + ": 튐 없음");
-        Assert.AreEqual(1f, canvas.Dialog.Alpha, label + ": 대화창 알파 1");
-        Assert.AreEqual(1f, canvas.Dialog.Scale, label + ": 대화창 크기 1");
     }
 
     /// <summary>Canvas 왼쪽 위 기준 사각형 (y 아래로)</summary>
@@ -448,37 +345,6 @@ public class ResultIntroPlayTests
         Debug.Log($"[ResultIntroPlayTest] I7: {at:0.000}초(튐 {bounce:0.0}px)에 Enter → 끝 상태 · 튐 0 · 씬 그대로 → 다음 Enter → {SceneManager.GetActiveScene().name}");
     }
 
-    private static IEnumerator SendInput(string kind, Canvas_Result canvas)
-    {
-        switch (kind)
-        {
-            case "Enter": yield return Tap(Key.Enter); break;
-            case "Esc": yield return Tap(Key.Escape); break;
-            case "F5": yield return Tap(Key.F5); break;
-            case "Enter 버튼": Get<Button>(canvas, "returnButton").onClick.Invoke(); yield return null; break;
-            case "다시 하기 버튼": Get<Button>(canvas, "retryButton").onClick.Invoke(); yield return null; break;
-            default: yield return Tap(Key.Enter, Key.Escape); break;
-        }
-    }
-
-    [UnityTest]
-    public IEnumerator I4_TestPlayResult_FinishedAtInit_FirstEnterReturns()
-    {
-        ResultScene scene = null;
-        yield return LoadResult(CvNormalResult(true), s => scene = s);
-        Canvas_Result canvas = scene.Canvas;
-        Assert.IsFalse(canvas.IsIntroPlaying, "테스트 플레이는 연출 없음");
-        Assert.IsTrue(canvas.IntroFrame.IsFinished, "Init 직후 끝 상태");
-        AssertKairosFinished(canvas, "테스트 플레이 Init 직후");
-        foreach (float a in ValueAlphas(canvas)) Assert.AreEqual(1f, a, 1e-5f);
-        int return0 = canvas.TestReturnCount;
-        string label = canvas.ReturnLabel;
-        Assert.AreEqual(GameConstants.KeyGuide.ToEditor, label, "테스트 플레이 → 에디터로");
-        yield return Tap(Key.Enter);
-        Assert.AreEqual(return0 + 1, canvas.TestReturnCount, "첫 Enter에 돌아가기");
-        Debug.Log($"[ResultIntroPlayTest] 테스트 플레이 결과: Init 직후 끝 상태 True, 첫 Enter 돌아가기 {canvas.TestReturnCount - return0}번, 버튼 \"{label}\"");
-    }
-
     /// <summary>I6: 긴 곡 제목은 등장 연출 중 처음 위치에 멈춰 있다가, 연출이 끝나거나 건너뛴 뒤 처음 멈춤(1.5초)부터 흐른다 (UIMarqueeText)</summary>
     [UnityTest]
     public IEnumerator I6_LongTitle_ScrollsAfterIntro()
@@ -519,7 +385,6 @@ public class ResultIntroPlayTests
     {
         yield return WaitManagers();
         GameSceneManager.SkipLoadingOverlayForTests = false;
-        savedSelection = GameManager.PlayerData.LastSelection.Clone();
         List<string> log = new List<string>();
 
         // 저장 · 설명 줄: 에디터를 열어 끄고, 나갔다 다시 들어와 확인

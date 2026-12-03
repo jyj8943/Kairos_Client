@@ -12,6 +12,7 @@ using UnityEngine.TestTools;
 /// - 첫 노트를 +60ms(GREAT)로 쳐서 ALL PERFECT가 아니라 FULL COMBO가 되게 한다.
 /// - 입력은 InGameScene.TestPress / TestRelease (사용자 입력과 같은 경로)로 목표 시각보다 조금 먼저 넣고 목표 시각을 입력 시각으로 넘긴다.
 /// </summary>
+[PlayerDataGuard]
 public class FullComboPlayTests
 {
     private const string Song = TestCharts.OfficialSongId;

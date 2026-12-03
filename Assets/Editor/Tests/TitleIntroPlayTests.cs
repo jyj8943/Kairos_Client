@@ -19,6 +19,7 @@ using UnityEngine.TestTools;
 /// - T4 두 번째 입장: 곡 선택에 갔다가 돌아오면 연출 없음 · 첫 프레임부터 끝 상태 · 바로 조작
 /// - 끝 상태마다 버전 글자 = GameConstants.Title.VersionFormat(Application.version), Application.version = Player Settings Version
 /// </summary>
+[PlayerDataGuard]
 public class TitleIntroPlayTests
 {
     private bool savedSkipIntro;

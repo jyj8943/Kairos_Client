@@ -12,6 +12,7 @@ using UnityEngine.UI;
 ///     BPM 입력 창 ⑨ 안내: 평소(회색) / 뒤 노트 경고(호박 박스) / 오류 두 가지(같은 BPM · 범위 밖, 빨강 박스 + 추가 꺼짐)
 /// PlayerData.json의 마지막 선택은 테스트 앞뒤로 되돌린다.
 /// </summary>
+[PlayerDataGuard]
 public class EditorLavenderPlayTests
 {
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;

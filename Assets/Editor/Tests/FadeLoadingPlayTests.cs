@@ -1,27 +1,28 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using static PlayTestUtil;
 
 /// <summary>
 /// 암전 로딩 (기획서 3-10 「암전 로딩」, 인게임 → 결과) 실제 흐름 확인. 이 테스트만 SkipLoadingOverlayForTests를 끄고,
 /// 실제 시간(2.5초 · 0.5초 · 0.2초 · 0.45초)을 보므로 재생 배율 1.0([NormalSpeed])으로 돈다. 채보는 테스트 안에서 만든 노트 4개.
-/// - A1 일반(MISS 1, 연출 없음) · A2 FC(GREAT 1) · A3 AP · A4 테스트 플레이: 마지막 판정 기준 단계 순서·시각,
+/// - 판 종류마다 같은 흐름(RunCase)을 본다: 일반(MISS 1, 연출 없음) · FC(GREAT 1) · AP · 테스트 플레이. 마지막 판정 기준 단계 순서·시각,
 ///   열기 끝부터 최소 0.2초, 결과 OnEnter는 닫기 끝 뒤, 열기 동안 화면 갱신(노트 Refresh · ClearBanner 시간), 음악 계수 1 → 0 뒤 결과에서 1.
-/// - A1은 열기 중 ESC · F5 · A(레인) · 1 · 2 · PgUp · PgDn을 눌러도 아무 일이 없는지 본다.
-/// - A3은 결과에서 다시 하기(곡 로딩)로 다음 판에 들어가 음량이 정상인지 본다.
+///   실패 메시지 앞에 [판 종류]가 붙는다.
+/// - A1: 일반 (열기 중 ESC · F5 · A(레인) · 1 · 2 · PgUp · PgDn을 눌러도 아무 일이 없는지) → 테스트 플레이 (옛 A4를 단계로 합침). 1.0배 약 20초 예상
+/// - A3: FC (옛 A2를 단계로 합침) → AP → 결과에서 다시 하기(곡 로딩)로 다음 판에 들어가 음량이 정상인지. 1.0배 약 25초 예상
+///   (옛 A2 · A4의 확인은 판 종류만 다른 같은 흐름이라 다른 테스트 · EditMode에 정확히 같은 확인이 없어 단계로 옮겼다)
 /// 기록은 남지 않는다 (chartId가 비어 있고, 테스트 플레이는 기록하지 않는다).
 /// </summary>
+[PlayerDataGuard]
 public class FadeLoadingPlayTests
 {
     private const string Song = TestCharts.OfficialSongId;
-    private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     private static readonly Key[] BlockedKeys = { Key.Escape, Key.F5, Key.A, Key.Digit1, Key.Digit2, Key.PageUp, Key.PageDown };
 
     private bool savedSkip;
@@ -50,13 +51,6 @@ public class FadeLoadingPlayTests
         InputSystem.settings.backgroundBehavior = savedBackground;
         GameSceneManager.SkipLoadingOverlayForTests = savedSkip;
         yield return new ExitPlayMode();
-    }
-
-    private static T Get<T>(object target, string field)
-    {
-        FieldInfo info = target.GetType().GetField(field, Private);
-        Assert.IsNotNull(info, $"필드 {field}가 없습니다");
-        return (T)info.GetValue(target);
     }
 
     private static ChartData Chart()
@@ -95,16 +89,6 @@ public class FadeLoadingPlayTests
         done(scene);
     }
 
-    private static IEnumerator Tap(Key key)
-    {
-        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState(key));
-        InputSystem.Update();
-        yield return null;
-        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
-        InputSystem.Update();
-        yield return null;
-    }
-
     private struct Sample
     {
         public float Elapsed, Alpha, Music;
@@ -119,6 +103,7 @@ public class FadeLoadingPlayTests
 
     private IEnumerator RunCase(Case kind, bool tapKeys, bool retryAfter)
     {
+        string S = $"[{kind}] ";
         UITheme theme = UITheme.Current;
         float savedMusic = GameManager.Sound.MusicVolume;
         float savedMaster = GameManager.Sound.MasterVolume;
@@ -146,8 +131,8 @@ public class FadeLoadingPlayTests
         Canvas_InGame canvas = Get<Canvas_InGame>(scene, "canvas");
         GearView gear = scene.Gear;
         Canvas_FadeLoading fade = GameManager.UI.FadeLoading;
-        Assert.IsNotNull(fade, "암전 로딩 오버레이");
-        Assert.IsFalse(fade.IsShown, "판 중에는 숨김");
+        Assert.IsNotNull(fade, S + "암전 로딩 오버레이");
+        Assert.IsFalse(fade.IsShown, S + "판 중에는 숨김");
 
         // 노트 치기: 일반은 마지막을 안 쳐서 MISS, FC는 하나를 +60ms(GREAT)
         float deadline = Time.realtimeSinceStartup + 30f;
@@ -158,14 +143,14 @@ public class FadeLoadingPlayTests
             double at = note.Time + (kind == Case.FullCombo && i == 1 ? 0.06 : 0);
             while (GameManager.Sound.SongTime < at)
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "노트 대기 시간 초과");
+                Assert.Less(Time.realtimeSinceStartup, deadline, S + "노트 대기 시간 초과");
                 yield return null;
             }
             scene.TestPress(note.Lane, at);
         }
         while (!judge.AllJudged)
         {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "판정 대기 시간 초과");
+            Assert.Less(Time.realtimeSinceStartup, deadline, S + "판정 대기 시간 초과");
             yield return null;
         }
         yield return null;
@@ -179,14 +164,14 @@ public class FadeLoadingPlayTests
         double resultAt = InGameEndTimeline.ResultDelaySeconds(expectedType);
         while (!GameManager.Scene.IsFadeLoading)
         {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "암전 시작 대기 시간 초과");
-            Assert.IsFalse(fade.IsShown);
+            Assert.Less(Time.realtimeSinceStartup, deadline, S + "암전 시작 대기 시간 초과");
+            Assert.IsFalse(fade.IsShown, S + "암전 시각 전에는 숨김");
             yield return null;
         }
         double fadeCalled = Time.unscaledTimeAsDouble - origin;
-        Assert.AreEqual(fadeAt, fadeCalled, 0.05, $"모든 노트 판정 뒤 {fadeAt}초에 암전 시작");
-        Assert.IsTrue(scene.IsFadingToResult);
-        Assert.AreEqual(GameConstants.FadeLoading.MinSeconds, fade.MinSeconds, 1e-6, "결과로 가는 암전은 최소 0.2초 그대로 (재시작 0.4초가 남지 않음)");
+        Assert.AreEqual(fadeAt, fadeCalled, 0.05, S + $"모든 노트 판정 뒤 {fadeAt}초에 암전 시작");
+        Assert.IsTrue(scene.IsFadingToResult, S + "결과로 가는 암전 중");
+        Assert.AreEqual(GameConstants.FadeLoading.MinSeconds, fade.MinSeconds, 1e-6, S + "결과로 가는 암전은 최소 0.2초 그대로 (재시작 0.4초가 남지 않음)");
         float speedBefore = layer.ScrollMultiplier;
         int brightnessBefore = scene.BackgroundBrightness;
         bool musicWasPlaying = GameManager.Sound.IsMusicSourcePlaying;
@@ -218,18 +203,18 @@ public class FadeLoadingPlayTests
             }
             yield return null;
         }
-        Assert.Greater(open.Count, 5, "열기 프레임 샘플");
+        Assert.Greater(open.Count, 5, S + "열기 프레임 샘플");
         foreach (Sample s in open)
         {
-            Assert.AreEqual(FadeLoadingRules.OpenAlpha(s.Elapsed), s.Alpha, 0.12f, $"열기 {s.Elapsed:0.000}초 알파 ≈ t²");
-            if (musicWasPlaying) Assert.AreEqual(1f - s.Alpha, s.Music, 0.12f, "음악 계수 = 같은 곡선");
+            Assert.AreEqual(FadeLoadingRules.OpenAlpha(s.Elapsed), s.Alpha, 0.12f, S + $"열기 {s.Elapsed:0.000}초 알파 ≈ t²");
+            if (musicWasPlaying) Assert.AreEqual(1f - s.Alpha, s.Music, 0.12f, S + "음악 계수 = 같은 곡선");
         }
-        Assert.Greater(refreshAdvanced, open.Count / 2, "열기 동안 인게임 화면(노트 Refresh)이 계속 갱신됨");
-        if (expectedType != ClearType.None) Assert.Greater(bannerEnd, bannerStart, "열기 동안 ClearBanner 시간이 흐름");
+        Assert.Greater(refreshAdvanced, open.Count / 2, S + "열기 동안 인게임 화면(노트 Refresh)이 계속 갱신됨");
+        if (expectedType != ClearType.None) Assert.Greater(bannerEnd, bannerStart, S + "열기 동안 ClearBanner 시간이 흐름");
         if (tapKeys)
         {
-            Assert.IsTrue(keysTapped, "키를 눌렀다");
-            Assert.IsFalse(anyReaction, "열기 중 ESC · F5 · 레인 · 1/2 · PgUp/PgDn에 반응 없음");
+            Assert.IsTrue(keysTapped, S + "키를 눌렀다");
+            Assert.IsFalse(anyReaction, S + "열기 중 ESC · F5 · 레인 · 1/2 · PgUp/PgDn에 반응 없음");
         }
 
         // 닫기 동안 알파
@@ -237,7 +222,7 @@ public class FadeLoadingPlayTests
         double closeStart = -1;
         while (GameManager.Scene.IsFadeLoading)
         {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "결과 대기 시간 초과");
+            Assert.Less(Time.realtimeSinceStartup, deadline, S + "결과 대기 시간 초과");
             if (fade.IsClosing)
             {
                 if (closeStart < 0) closeStart = Time.unscaledTimeAsDouble;
@@ -245,42 +230,42 @@ public class FadeLoadingPlayTests
             }
             yield return null;
         }
-        Assert.IsFalse(fade.IsShown, "닫기 끝에 숨김");
-        Assert.AreEqual(GameConstants.Scenes.Result, SceneManager.GetActiveScene().name);
-        Assert.IsTrue(GameManager.Scene.Current != null && GameManager.Scene.Current.IsEntered, "결과 OnEnter");
-        foreach (Sample s in close) Assert.AreEqual(FadeLoadingRules.CloseAlpha(s.Elapsed), s.Alpha, 0.12f, $"닫기 {s.Elapsed:0.000}초 알파");
-        Assert.IsTrue(close.Exists(c => c.Alpha > 0.3f && c.Alpha < 0.9f), "닫기 중간 모습이 실제로 보인다 (긴 프레임에 건너뛰지 않음)");
-        Assert.Greater(close.Count, 10, "닫기 프레임 수");
+        Assert.IsFalse(fade.IsShown, S + "닫기 끝에 숨김");
+        Assert.AreEqual(GameConstants.Scenes.Result, SceneManager.GetActiveScene().name, S + "결과 씬");
+        Assert.IsTrue(GameManager.Scene.Current != null && GameManager.Scene.Current.IsEntered, S + "결과 OnEnter");
+        foreach (Sample s in close) Assert.AreEqual(FadeLoadingRules.CloseAlpha(s.Elapsed), s.Alpha, 0.12f, S + $"닫기 {s.Elapsed:0.000}초 알파");
+        Assert.IsTrue(close.Exists(c => c.Alpha > 0.3f && c.Alpha < 0.9f), S + "닫기 중간 모습이 실제로 보인다 (긴 프레임에 건너뛰지 않음)");
+        Assert.Greater(close.Count, 10, S + "닫기 프레임 수");
 
         // 단계 순서 · 시각 (마지막 판정 기준)
         IReadOnlyList<LoadingStep> steps = GameManager.Scene.LoadingSteps;
         double offset = GameManager.Scene.LoadingOriginOffset;
-        Assert.AreEqual("마지막 판정", GameManager.Scene.LoadingOriginName);
+        Assert.AreEqual("마지막 판정", GameManager.Scene.LoadingOriginName, S + "로딩 기준 이름");
         double At(string prefix)
         {
             foreach (LoadingStep st in steps) if (st.Name.StartsWith(prefix)) return st.Seconds + offset;
-            Assert.Fail("단계 없음: " + prefix);
+            Assert.Fail(S + "단계 없음: " + prefix);
             return 0;
         }
         double openStart = At("열기 시작"), openEnd = At("열기 끝"), exit = At(GameConstants.Scenes.InGame + " OnExit"),
             load = At(GameConstants.Scenes.Result + " 로드 시작"), init = At(GameConstants.Scenes.Result + " Init 끝"),
             closeBegin = At("닫기 시작"), closeEnd = At("닫기 끝"), enter = At(GameConstants.Scenes.Result + " OnEnter");
-        Assert.AreEqual(fadeAt, openStart, 0.06, $"열기 시작 {fadeAt}초");
-        Assert.AreEqual(resultAt, openEnd, 0.06, $"열기 끝 {resultAt}초");
+        Assert.AreEqual(fadeAt, openStart, 0.06, S + $"열기 시작 {fadeAt}초");
+        Assert.AreEqual(resultAt, openEnd, 0.06, S + $"열기 끝 {resultAt}초");
         Assert.LessOrEqual(openEnd, exit + 1e-6);
         Assert.LessOrEqual(exit, load + 1e-6);
         Assert.LessOrEqual(load, init + 1e-6);
-        Assert.GreaterOrEqual(closeBegin - openEnd, GameConstants.FadeLoading.MinSeconds - 1e-6, "열기 끝부터 최소 0.2초");
-        Assert.GreaterOrEqual(closeBegin, init - 1e-6, "닫기는 Init 뒤");
-        Assert.AreEqual(GameConstants.FadeLoading.CloseSeconds, closeEnd - closeBegin, 0.06, "닫기 0.45초");
-        Assert.GreaterOrEqual(enter, closeEnd - 1e-6, "OnEnter는 닫기 끝 뒤");
+        Assert.GreaterOrEqual(closeBegin - openEnd, GameConstants.FadeLoading.MinSeconds - 1e-6, S + "열기 끝부터 최소 0.2초");
+        Assert.GreaterOrEqual(closeBegin, init - 1e-6, S + "닫기는 Init 뒤");
+        Assert.AreEqual(GameConstants.FadeLoading.CloseSeconds, closeEnd - closeBegin, 0.06, S + "닫기 0.45초");
+        Assert.GreaterOrEqual(enter, closeEnd - 1e-6, S + "OnEnter는 닫기 끝 뒤");
 
         // 음량: 설정값 · 계수 · 실제 AudioSource
-        Assert.AreEqual(savedMusic, GameManager.Sound.MusicVolume, 1e-6f, "설정 음악 음량 그대로");
-        Assert.AreEqual(savedMaster, GameManager.Sound.MasterVolume, 1e-6f, "설정 메인 음량 그대로");
-        Assert.AreEqual(1f, GameManager.Sound.MusicFadeMultiplier, 1e-6f, "결과에서 계수 1");
-        Assert.AreEqual(savedMaster * savedMusic, GameManager.Sound.MusicSourceVolume, 1e-5f, "AudioSource 음량 = 메인 × 음악");
-        Assert.IsFalse(GameManager.Sound.IsMusicSourcePlaying, "곡 음악은 멈춤");
+        Assert.AreEqual(savedMusic, GameManager.Sound.MusicVolume, 1e-6f, S + "설정 음악 음량 그대로");
+        Assert.AreEqual(savedMaster, GameManager.Sound.MasterVolume, 1e-6f, S + "설정 메인 음량 그대로");
+        Assert.AreEqual(1f, GameManager.Sound.MusicFadeMultiplier, 1e-6f, S + "결과에서 계수 1");
+        Assert.AreEqual(savedMaster * savedMusic, GameManager.Sound.MusicSourceVolume, 1e-5f, S + "AudioSource 음량 = 메인 × 음악");
+        Assert.IsFalse(GameManager.Sound.IsMusicSourcePlaying, S + "곡 음악은 멈춤");
 
         string bannerText = expectedType != ClearType.None
             ? $" · ClearBanner 판정 뒤 {scene.ClearBannerStartedAfter:0.000}초 시작, 마지막 고리 {ClearBannerTimeline.SettleSeconds:0.0}초에 끝난 뒤 남음 (열기 중 연출 {bannerStart:0.000} → {bannerEnd:0.000}초까지 흐름, 알파 {banner.Frame.RootAlpha:0.00})" : "";
@@ -299,42 +284,32 @@ public class FadeLoadingPlayTests
 
         // 다시 하기 (곡 로딩) → 다음 판 음량 정상
         ResultScene result = Object.FindFirstObjectByType<ResultScene>();
-        typeof(ResultScene).GetMethod("Retry", Private).Invoke(result, null);
+        Call(result, "Retry");
         float retryDeadline = Time.realtimeSinceStartup + 20f;
         InGameScene next = null;
         while (true)
         {
-            Assert.Less(Time.realtimeSinceStartup, retryDeadline, "다시 하기 대기 시간 초과");
+            Assert.Less(Time.realtimeSinceStartup, retryDeadline, S + "다시 하기 대기 시간 초과");
             next = Object.FindFirstObjectByType<InGameScene>();
             if (next != null && !GameManager.Scene.IsLoading && Get<bool>(next, "isPlaying") && GameManager.Sound.IsMusicSourcePlaying) break;
             yield return null;
         }
-        Assert.AreEqual(1f, GameManager.Sound.MusicFadeMultiplier, 1e-6f, "다음 판 계수 1");
-        Assert.AreEqual(savedMaster * savedMusic, GameManager.Sound.MusicSourceVolume, 1e-5f, "다음 판 AudioSource 음량 정상");
+        Assert.AreEqual(1f, GameManager.Sound.MusicFadeMultiplier, 1e-6f, S + "다음 판 계수 1");
+        Assert.AreEqual(savedMaster * savedMusic, GameManager.Sound.MusicSourceVolume, 1e-5f, S + "다음 판 AudioSource 음량 정상");
         Debug.Log($"[FadeLoadingPlayTest] 다시 하기 뒤 다음 판: 음악 재생 {GameManager.Sound.IsMusicSourcePlaying}, 계수 {GameManager.Sound.MusicFadeMultiplier:0.00}, 소스 음량 {GameManager.Sound.MusicSourceVolume:0.00} (설정 메인 {savedMaster:0.00} × 음악 {savedMusic:0.00})");
     }
 
     [UnityTest, NormalSpeed]
-    public IEnumerator A1_Normal_Flow_InputBlocked()
+    public IEnumerator A1_Normal_Flow_InputBlocked_ThenTestPlayFlow()
     {
         yield return RunCase(Case.Normal, true, false);
+        yield return RunCase(Case.TestPlay, false, false);
     }
 
     [UnityTest, NormalSpeed]
-    public IEnumerator A2_FullCombo_Flow()
+    public IEnumerator A3_FullComboFlow_ThenAllPerfectFlow_RetryVolume()
     {
         yield return RunCase(Case.FullCombo, false, false);
-    }
-
-    [UnityTest, NormalSpeed]
-    public IEnumerator A3_AllPerfect_Flow_RetryVolume()
-    {
         yield return RunCase(Case.AllPerfect, false, true);
-    }
-
-    [UnityTest, NormalSpeed]
-    public IEnumerator A4_TestPlay_Flow()
-    {
-        yield return RunCase(Case.TestPlay, false, false);
     }
 }

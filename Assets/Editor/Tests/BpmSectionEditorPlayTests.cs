@@ -16,6 +16,7 @@ using UnityEngine.UI;
 /// 11. 화면 개편 뒤 Missing 참조가 없고 지운 오브젝트가 없음, 목록·타임라인 눈금·현재 BPM이 구간을 따름
 /// 12. 테스트 플레이로 구간이 전부 넘어가고(인게임 판정 시간), 돌아오면 구간·실행 취소 기록이 남음
 /// </summary>
+[PlayerDataGuard]
 public class BpmSectionEditorPlayTests
 {
     private const string Song = TestCharts.OfficialSongId;

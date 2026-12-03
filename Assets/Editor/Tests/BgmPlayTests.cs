@@ -1,28 +1,33 @@
 using System.Collections;
-using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using static PlayTestUtil;
+using static TransitionTestUtil;
 
 /// <summary>
-/// 타이틀 · 결과 BGM (11/30) 실제 씬 확인 (EnterPlayMode, SongPreviewPlayTests 방식). BGM 시간은 재생 배율과 상관없는 실제 시간이다.
-/// 들어가기 전 StopBgm(0), 음량 · 마지막 선택은 끝나면 되돌린다.
+/// 타이틀 · 결과 BGM (11/30)과 씬 전환 때 미리 듣기 (옛 SongPreviewPlayTests P3~P5) · 결과 다시 하기 곡 로딩 (옛 SongLoadingPlayTests L2) 실제 씬 확인 (EnterPlayMode).
+/// BGM · 미리 듣기 시간은 재생 배율과 상관없는 실제 시간이다. 들어가기 전 StopBgm(0), 음량은 끝나면 되돌린다 (마지막 선택은 [PlayerDataGuard]가 되돌림).
 /// - B1 타이틀: 페이드 인 약 0.3초 · 음량 = 0.6 · 음악 · 메인 음량 바로 반영 · 같은 곡 PlayBgm은 위치 유지 ·
 ///   반복 이음매(곡 끝 2.2초 전으로 옮겨 2.8초 관찰: 반복 1회 · 소스 교대 · 앞 소스 정지 · 등전력) ·
 ///   플레이 · 에디터 버튼 → 일반 로딩 → 곡 선택 (누른 프레임에 줄이기 시작, 입력 뒤 약 0.3초에 멈춤 · 로딩 화면이 다 덮기 전, 미리 듣기와 겹침 0)
+///   + 타이틀에는 미리 듣기 · 노래 없음, 플레이 → 곡 선택: 미리 듣기는 닫기 끝 뒤 · OnEnter와 같은 프레임 · 구간 시작, 로딩 중 미리 듣기 · 노래 0프레임 (옛 SongPreview P3 앞)
+///   + 에디터(재생 중) → 일반 로딩 → 곡 선택: 같은 미리 듣기 시작 확인, 로딩 동안 에디터 노래 0프레임 (옛 SongPreview P5)
 /// - B2 결과(테스트 플레이 결과): 페이드 인으로 시작 · F5 다시 하기 · 다시 하기 버튼(곡 로딩) · 돌아가기 Enter · ESC(일반 로딩) 모두
 ///   누른 프레임에 줄이기 시작해 입력 뒤 약 0.3초(Bgm.LeaveFadeOut)에 멈춤 · 로딩 화면이 다 덮기 전 · 다음 소리와 겹침 0 · 되감기/클릭 소리 하나 (12/3)
-/// - B3 비교: 곡 선택 → 곡 로딩의 미리 듣기 (누른 순간 SongPreview.LeaveFadeOut)
+///   + 결과에는 미리 듣기 · 노래 없음 (옛 SongPreview P4)
+///   + 다시 하기 버튼 → 곡 로딩 → 인게임: 단계 순서 · 바늘 · 로딩 중 키 무시 (옛 SongLoading L2, SongLoadingPlayTests.FollowSongLoading · CheckSteps)
+///   + ESC → 곡 선택: 미리 듣기 시작 확인 (옛 SongPreview P4), 곡 선택 → 일반 로딩 → 타이틀: 미리 듣기 0.2~0.5초에 멈춤 · 덮인 동안 0프레임 (옛 SongPreview P4 뒤)
+/// 곡 선택 → 곡 로딩의 미리 듣기 비교(옛 B3)는 SongLoadingPlayTests.L1로 옮겼다.
 /// </summary>
+[PlayerDataGuard]
 public class BgmPlayTests
 {
-    private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     private bool savedSkip;
-    private LastSelectionSaveData savedSelection;
     private float savedMaster, savedMusic;
 
     private static SoundManager Sound => GameManager.Sound;
@@ -35,7 +40,6 @@ public class BgmPlayTests
         Application.runInBackground = true;
         if (Mouse.current != null) InputSystem.DisableDevice(Mouse.current);
         while (!GameManager.IsInitialized || GameManager.Scene.IsLoading) yield return null;
-        savedSelection = GameManager.PlayerData.LastSelection.Clone();
         savedMaster = Sound.MasterVolume;
         savedMusic = Sound.MusicVolume;
         Sound.MasterVolume = 1f;
@@ -47,12 +51,10 @@ public class BgmPlayTests
     public IEnumerator TearDown()
     {
         GameSceneManager.SkipLoadingOverlayForTests = savedSkip;
-        if (PlayerDataManager.HasInstance)
+        if (SoundManager.HasInstance)
         {
             Sound.MasterVolume = savedMaster;
             Sound.MusicVolume = savedMusic;
-            GameManager.PlayerData.LastSelection.CopyFrom(savedSelection);
-            GameManager.PlayerData.Save();
         }
         foreach (InputDevice device in InputSystem.devices)
             if (device is Mouse && !device.enabled) InputSystem.EnableDevice(device);
@@ -62,12 +64,14 @@ public class BgmPlayTests
     // ───── B1 타이틀 ─────
 
     [UnityTest]
-    public IEnumerator B1_Title_FadeVolumeLoopSeam_LeaveToSongSelect()
+    public IEnumerator B1_Title_FadeVolumeLoopSeam_LeaveToSongSelect_EditorToSongSelect()
     {
         StringBuilder log = new StringBuilder("[BgmPlayTest] B1 타이틀\n");
+        StringBuilder previewLog = new StringBuilder("[BgmPlayTest] B1 곡 선택에 들어갈 때 미리 듣기 (옛 SongPreview P3 · P5)\n" + EnterHeader);
         GameSceneManager.SkipLoadingOverlayForTests = true;
         Assert.IsTrue(GameManager.Scene.Load(GameConstants.Scenes.Title, null));
         yield return WaitEntered(GameConstants.Scenes.Title);
+        Assert.IsFalse(Sound.IsPreviewSourcePlaying || Sound.IsMusicSourcePlaying, "[P3 타이틀] 타이틀에는 소리 없음");
         float fadeTime = -1f;
         yield return MeasureFadeIn(Sound.TitleBgmClip, t => fadeTime = t);
         log.Append($"페이드 인 {fadeTime:0.000}초\n");
@@ -87,7 +91,7 @@ public class BgmPlayTests
         Sound.MusicVolume = 1f;
 
         // 같은 곡 PlayBgm: 위치 유지
-        yield return Wait(0.3f);
+        yield return WaitRealtime(0.3f);
         double before = Sound.BgmSourcePosition(a);
         Sound.PlayBgm(Sound.TitleBgmClip, GameConstants.Bgm.FadeIn);
         yield return null;
@@ -133,6 +137,7 @@ public class BgmPlayTests
         Assert.That(maxPower, Is.InRange(0.98f, 1.02f), "등전력 최대");
 
         // 일반 로딩 → 곡 선택 (플레이 · 에디터 버튼): 누른 프레임에 줄이기 시작해 입력 뒤 약 0.3초에 멈춤 (12/3)
+        // 플레이 버튼은 같은 전환에서 곡 선택에 들어갈 때 미리 듣기 시작도 같이 본다 (옛 SongPreview P3 앞)
         GameManager.PlayerData.LastSelection.official.songId = TestCharts.OfficialSongId;
         GameManager.PlayerData.LastSelection.official.chartId = TestCharts.OfficialChartId;
         foreach (string button in new[] { "OnClickPlay", "OnClickEditor" })
@@ -142,7 +147,7 @@ public class BgmPlayTests
                 GameSceneManager.SkipLoadingOverlayForTests = true;
                 Assert.IsTrue(GameManager.Scene.Load(GameConstants.Scenes.Title, null));
                 yield return WaitEntered(GameConstants.Scenes.Title);
-                yield return Wait(0.5f);
+                yield return WaitRealtime(0.5f);
                 Assert.AreSame(Sound.TitleBgmClip, Sound.BgmClip);
             }
             Assert.IsFalse(Sound.IsBgmFadingOut);
@@ -153,8 +158,19 @@ public class BgmPlayTests
             Assert.IsTrue(GameManager.Scene.IsGeneralLoading, $"{button}: 일반 로딩 시작");
             Assert.IsTrue(Sound.IsBgmFadingOut, $"{button}: 누른 프레임에 BGM 줄이기 시작");
             watch.TakeSounds();
-            yield return Watch(GameConstants.Scenes.SongSelect, watch, false);
             string path = button == "OnClickPlay" ? "타이틀 플레이 → 일반 로딩 → 곡 선택" : "타이틀 에디터 → 일반 로딩 → 곡 선택";
+            if (button == "OnClickPlay")
+            {
+                LoadingWatch enter = new LoadingWatch();
+                yield return Parallel(WatchLeave(GameConstants.Scenes.SongSelect, watch, false), WatchLoading(GameConstants.Scenes.SongSelect, enter));
+                CheckPreviewEntered("[P3] 타이틀 → 곡 선택", enter, previewLog);
+                Assert.AreEqual(0, enter.PreviewFrames, "[P3] 타이틀 → 곡 선택: 로딩 중 미리 듣기 프레임");
+                Assert.AreEqual(0, enter.MusicFrames, "[P3] 타이틀 → 곡 선택: 로딩 중 노래 프레임");
+            }
+            else
+            {
+                yield return WatchLeave(GameConstants.Scenes.SongSelect, watch, false);
+            }
             log.Append(watch.Row(path));
             Assert.That(watch.FadeStartAt, Is.InRange(0f, 0.05f), $"{path}: 누른 순간 줄이기 시작");
             Assert.That(watch.StoppedAt, Is.InRange(GameConstants.Bgm.LeaveFadeOut - 0.05f, GameConstants.Bgm.LeaveFadeOut + 0.15f), $"{path}: 입력 뒤 약 0.3초에 멈춤");
@@ -163,18 +179,41 @@ public class BgmPlayTests
             Assert.AreEqual(0, watch.BgmFramesAfterEnter, $"{path}: 곡 선택에 BGM");
             if (button == "OnClickPlay") Assert.IsTrue(watch.OtherSeen, $"{path}: 곡 선택 미리 듣기 시작");
         }
+
+        // 에디터(재생 중) → 일반 로딩 → 곡 선택 (옛 SongPreview P5)
+        const string P5 = "[P5 에디터 → 곡 선택] ";
+        GameSceneManager.SkipLoadingOverlayForTests = true;
+        Assert.IsTrue(GameManager.Scene.Load(GameConstants.Scenes.Editor, new EditorEntryData { songId = TestCharts.OfficialSongId, chartName = "미리 듣기 확인", level = 1 }), P5 + "에디터 불러오기");
+        yield return WaitEntered(GameConstants.Scenes.Editor);
+        EditorScene editor = Object.FindFirstObjectByType<EditorScene>();
+        yield return PlayTestUtil.WaitUntil(() => Get<bool>(editor, "isReady"), 20f, P5 + "에디터 준비");
+        // 에디터에서 곡을 재생하다가 나간다
+        Get<EditorPlayback>(editor, "playback").Play();
+        yield return WaitRealtime(0.4f);
+        Assert.IsTrue(Sound.IsMusicSourcePlaying, P5 + "에디터 재생 중");
+        GameSceneManager.SkipLoadingOverlayForTests = false;
+        Call(editor, "ExitToSongSelect");
+        Assert.IsTrue(GameManager.Scene.IsGeneralLoading, P5 + "일반 로딩 시작");
+        LoadingWatch fromEditor = new LoadingWatch();
+        yield return WatchLoading(GameConstants.Scenes.SongSelect, fromEditor);
+        CheckPreviewEntered("[P5] 에디터(재생 중) → 곡 선택", fromEditor, previewLog);
+        Assert.AreEqual(0, fromEditor.PreviewFrames, P5 + "로딩 중 미리 듣기 프레임");
+        Assert.AreEqual(0, fromEditor.MusicFrames, P5 + "로딩 동안 에디터 노래가 남지 않음");
         Debug.Log(log.ToString());
+        Debug.Log(previewLog.ToString());
     }
 
-    // ───── B2 결과 · B3 곡 선택 (비교) ─────
+    // ───── B2 결과 ─────
 
     /// <summary>결과에서 떠나는 입력 종류</summary>
     private enum ResultLeave { RetryF5, RetryButton, ReturnEnter, ReturnEsc }
 
     [UnityTest]
-    public IEnumerator B2_Result_FadeIn_RetryReturn_FadeOutOnPress()
+    public IEnumerator B2_Result_FadeIn_RetryReturn_FadeOutOnPress_SongLoading_PreviewToTitle()
     {
         StringBuilder log = new StringBuilder("[BgmPlayTest] B2 결과 (테스트 플레이 결과) — 시각은 입력 기준 초\n");
+        StringBuilder previewLog = new StringBuilder("[BgmPlayTest] B2 결과 → 곡 선택 → 타이틀 미리 듣기 (옛 SongPreview P4)\n" + EnterHeader);
+        StringBuilder loadingLog = new StringBuilder($"[BgmPlayTest] B2 결과 다시 하기 버튼 → 곡 로딩 → 인게임 (옛 SongLoading L2, 재생 배율 x{TestSpeed.CurrentRate})\n");
         InputSettings.EditorInputBehaviorInPlayMode savedEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
         InputSettings.BackgroundBehavior savedBackground = InputSystem.settings.backgroundBehavior;
         InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
@@ -196,12 +235,15 @@ public class BgmPlayTests
                     fadeInChecked = true;
                 }
                 yield return WaitEntered(GameConstants.Scenes.Result);
-                yield return Wait(0.5f);
+                if (kind == ResultLeave.RetryF5)
+                    Assert.IsFalse(Sound.IsPreviewSourcePlaying || Sound.IsMusicSourcePlaying, "[P4 결과] 결과에는 소리 없음");
+                yield return WaitRealtime(0.5f);
                 Assert.AreSame(Sound.ResultBgmClip, Sound.BgmClip);
                 Assert.IsFalse(Sound.IsBgmFadingOut);
                 GameSceneManager.SkipLoadingOverlayForTests = false;
 
                 ResultScene scene = Object.FindFirstObjectByType<ResultScene>();
+                GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
                 bool isRetry = kind == ResultLeave.RetryF5 || kind == ResultLeave.RetryButton;
                 LeaveWatch w = new LeaveWatch();
                 w.Begin(false);
@@ -216,13 +258,30 @@ public class BgmPlayTests
                 Assert.IsTrue(isRetry ? GameManager.Scene.IsSongLoading : GameManager.Scene.IsGeneralLoading, $"{kind}: 로딩 시작");
                 Assert.IsTrue(Sound.IsBgmFadingOut, $"{kind}: 누른 프레임에 BGM 줄이기 시작");
                 w.TakeSounds();
-                Release();
+                ReleaseAll();
                 Assert.AreEqual(isRetry ? 1 : 0, w.Retry, $"{kind}: 되감기 소리");
                 Assert.AreEqual(isRetry ? 0 : 1, w.Click, $"{kind}: 클릭 소리");
                 // 로딩 중 한 번 더 눌러도 (실패) 그대로
-                if (kind == ResultLeave.RetryF5) { Press(Key.F5); Release(); }
+                if (kind == ResultLeave.RetryF5) { Press(Key.F5); ReleaseAll(); }
 
-                yield return Watch(isRetry ? GameConstants.Scenes.InGame : GameConstants.Scenes.SongSelect, w, isRetry);
+                string toScene = isRetry ? GameConstants.Scenes.InGame : GameConstants.Scenes.SongSelect;
+                LoadingWatch enter = null;
+                if (kind == ResultLeave.RetryButton)
+                {
+                    // 옛 SongLoading L2: 같은 전환에서 곡 로딩 단계 · 바늘 · 로딩 중 키 무시를 같이 본다
+                    yield return Parallel(WatchLeave(toScene, w, true), SongLoadingPlayTests.FollowSongLoading(GameConstants.Scenes.Result, selected, loadingLog));
+                    SongLoadingPlayTests.CheckSteps(GameConstants.Scenes.Result, loadingLog);
+                }
+                else if (kind == ResultLeave.ReturnEsc)
+                {
+                    // 옛 SongPreview P4: 결과 → 일반 로딩 → 곡 선택에 들어갈 때 미리 듣기
+                    enter = new LoadingWatch();
+                    yield return Parallel(WatchLeave(toScene, w, false), WatchLoading(toScene, enter));
+                }
+                else
+                {
+                    yield return WatchLeave(toScene, w, isRetry);
+                }
                 string path = kind switch
                 {
                     ResultLeave.RetryF5 => "결과 F5 다시 하기",
@@ -238,42 +297,33 @@ public class BgmPlayTests
                 Assert.AreEqual(0, w.BgmFramesAfterEnter, $"{path}: 다음 씬에 BGM");
                 Assert.IsTrue(w.OtherSeen, $"{path}: 다음 소리 시작");
                 Assert.AreEqual(isRetry ? 1 : 0, w.RetryTotal, $"{path}: 되감기 소리 합계 (로딩 중 F5 포함)");
+
+                if (enter != null)
+                {
+                    const string P4 = "[P4 곡 선택 → 타이틀] ";
+                    CheckPreviewEntered("[P4] 결과 → 곡 선택", enter, previewLog);
+                    Assert.AreEqual(0, enter.PreviewFrames, "[P4] 결과 → 곡 선택: 로딩 중 미리 듣기 프레임");
+
+                    // 곡 선택 → 일반 로딩 → 타이틀: 미리 듣기는 0.2~0.5초에 멈추고 덮인 동안 0프레임
+                    yield return WaitRealtime(0.6f);
+                    Object.FindFirstObjectByType<Canvas_SongSelect>().ExitToTitle();
+                    LoadingWatch leave = new LoadingWatch();
+                    yield return WatchLoading(GameConstants.Scenes.Title, leave);
+                    previewLog.Append($"곡 선택 → 일반 로딩 → 타이틀: 미리 듣기 멈춤 {leave.PreviewStoppedAt:0.000}초, 로드 시작 뒤 {leave.CoveredPreviewFrames}프레임\n");
+                    Assert.That(leave.PreviewStoppedAt, Is.InRange(0.2f, 0.5f), P4 + "미리 듣기 멈춤 시각");
+                    Assert.AreEqual(0, leave.CoveredPreviewFrames, P4 + "로딩 화면이 덮은 동안 미리 듣기 프레임");
+                }
             }
             Debug.Log(log.ToString());
+            Debug.Log(loadingLog.ToString());
+            Debug.Log(previewLog.ToString());
         }
         finally
         {
+            ReleaseAll();
             InputSystem.settings.editorInputBehaviorInPlayMode = savedEditorBehavior;
             InputSystem.settings.backgroundBehavior = savedBackground;
         }
-    }
-
-    [UnityTest]
-    public IEnumerator B3_SongSelect_StartGame_PreviewFadeOnPress_Compare()
-    {
-        GameSceneManager.SkipLoadingOverlayForTests = true;
-        Assert.IsTrue(GameManager.Scene.Load(GameConstants.Scenes.SongSelect,
-            new SongSelectEntryData { songId = TestCharts.OfficialSongId, chartType = ChartType.Official, chartId = TestCharts.OfficialChartId }));
-        yield return WaitEntered(GameConstants.Scenes.SongSelect);
-        float deadline = Time.realtimeSinceStartup + 15f;
-        while (!Sound.IsPreviewSourcePlaying || Sound.PreviewFade < 1f)
-        {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "미리 듣기 대기 시간 초과");
-            yield return null;
-        }
-        yield return Wait(0.3f);
-        GameSceneManager.SkipLoadingOverlayForTests = false;
-
-        LeaveWatch w = new LeaveWatch();
-        w.Begin(true);
-        Call(Object.FindFirstObjectByType<Canvas_SongSelect>(), "StartGame");
-        Assert.IsTrue(GameManager.Scene.IsSongLoading, "곡 로딩 시작");
-        w.TakeSounds();
-        yield return Watch(GameConstants.Scenes.InGame, w, true);
-        Debug.Log("[BgmPlayTest] B3 비교 — 시각은 입력 기준 초\n" + w.Row("곡 선택 → 곡 로딩 (미리 듣기)"));
-        Assert.That(w.FadeStartAt, Is.InRange(0f, 0.05f), "누른 순간 미리 듣기 줄이기 시작");
-        Assert.Greater(w.CoveredAt, w.StoppedAt, "로딩 화면이 다 덮기 전에 멈춤");
-        Assert.AreEqual(0, w.OverlapFrames);
     }
 
     // ───── 도우미 ─────
@@ -317,111 +367,7 @@ public class BgmPlayTests
         done(Time.unscaledTime - started);
     }
 
-    private class LeaveWatch
-    {
-        public float ExitAt = -1f;
-        public float StoppedAt = -1f;
-        public bool ExitWhileCovered;
-        public int OverlapFrames;
-        public int BgmFramesAfterEnter;
-        public bool OtherSeen;
-        public float EnteredAt = -1f;
-        public float OtherAt = -1f;
-        public float StoppedAfterExit => StoppedAt - ExitAt;
-
-        /// <summary>떠나는 소리가 미리 듣기면 true (곡 선택 비교), 아니면 BGM</summary>
-        public bool Preview;
-        /// <summary>떠나는 소리를 줄이기 시작한 시각 · 로딩 화면이 다 덮은 시각(OnExit 단계가 생긴 프레임)</summary>
-        public float FadeStartAt = -1f;
-        public float CoveredAt = -1f;
-        /// <summary>입력 기준 시각 (Begin 때 unscaled)</summary>
-        public float Origin = -1f;
-        /// <summary>입력한 프레임의 되감기 · 클릭 소리 수, 로딩 끝까지 되감기 합계</summary>
-        public int Retry, Click, RetryTotal;
-        public float StartVolume;
-        public readonly StringBuilder Volumes = new StringBuilder();
-        private int retry0, click0, start0;
-
-        /// <summary>입력 직전: 기준 시각 · 소리 카운터 · 시작 음량</summary>
-        public void Begin(bool preview)
-        {
-            Preview = preview;
-            Origin = Time.unscaledTime;
-            retry0 = Sound.RetryPlayCount;
-            start0 = Sound.SongSelectStartPlayCount;
-            click0 = Sound.UiClickPlayCount;
-            StartVolume = LeavingVolume;
-        }
-
-        /// <summary>입력한 프레임의 소리 수 (되감기 = 다시 하기 + 곡 선택 시작)</summary>
-        public void TakeSounds()
-        {
-            Retry = Sound.RetryPlayCount - retry0 + Sound.SongSelectStartPlayCount - start0;
-            Click = Sound.UiClickPlayCount - click0;
-        }
-
-        public float LeavingVolume => Preview ? Sound.PreviewSourceVolume : Mathf.Max(Sound.BgmSourceVolume(0), Sound.BgmSourceVolume(1));
-        public bool LeavingSounding => Preview ? Sound.IsPreviewSourcePlaying : BgmSounding;
-        public bool LeavingFading => Preview ? LeavingVolume < StartVolume - 1e-3f : Sound.IsBgmFadingOut;
-
-        public string Row(string path) =>
-            $"{path}: OnExit(줄이기 시작) {ExitAt:0.000}초 · BGM 멈춤 {StoppedAt:0.000}초 (OnExit 뒤 {StoppedAfterExit:0.000}초) · 들어감 {EnteredAt:0.000}초 · 다음 소리 {OtherAt:0.000}초 · 겹침 {OverlapFrames}프레임 · 들어간 뒤 BGM {BgmFramesAfterEnter}프레임\n" +
-            (Origin < 0f ? "" : $"  └ 줄이기 시작 {FadeStartAt:0.000}초 · 멈춤 {StoppedAt:0.000}초 · 로딩 화면 다 덮임 {CoveredAt:0.000}초 · 되감기 {Retry} · 클릭 {Click} (로딩 끝까지 되감기 {RetryTotal}) | 음량(시작 {StartVolume:0.000}) {Volumes}\n");
-    }
-
-    private static bool BgmSounding => Sound.IsBgmSourcePlaying(0) || Sound.IsBgmSourcePlaying(1);
-
-    /// <summary>로딩 시작부터 다음 씬에 들어가 다음 소리(미리 듣기 / 노래)가 0.5초 날 때까지 본다 (시각은 로딩 시작 기준)</summary>
-    private static IEnumerator Watch(string toScene, LeaveWatch w, bool music)
-    {
-        float origin = w.Origin >= 0f ? w.Origin : Time.unscaledTime;
-        int retry0 = Sound.RetryPlayCount - w.Retry;
-        float deadline = Time.realtimeSinceStartup + 25f;
-        while (true)
-        {
-            Assert.Less(Time.realtimeSinceStartup, deadline, toScene + " 대기 시간 초과");
-            float t = Time.unscaledTime - origin;
-            bool bgm = w.Origin >= 0f ? w.LeavingSounding : BgmSounding;
-            if (w.Origin >= 0f)
-            {
-                // 입력 기준: 줄이기 시작 · 다 덮임 · 1.0초까지 프레임마다 음량
-                if (w.FadeStartAt < 0f && w.LeavingFading) w.FadeStartAt = t;
-                if (w.CoveredAt < 0f)
-                    foreach (LoadingStep step in GameManager.Scene.LoadingSteps)
-                        if (step.Name.Contains("OnExit")) { w.CoveredAt = t; break; }
-                if (t <= 1.0f) w.Volumes.Append($"{t:0.000}={w.LeavingVolume:0.00} ");
-                w.RetryTotal = Sound.RetryPlayCount - retry0;
-            }
-            bool other = music ? Sound.IsMusicSourcePlaying : Sound.IsPreviewSourcePlaying;
-            if (w.ExitAt < 0f && (w.Origin >= 0f ? HasStep("OnExit") : Sound.IsBgmPlaying && Sound.BgmFade < 1f))
-            {
-                w.ExitAt = t;
-                foreach (LoadingStep step in GameManager.Scene.LoadingSteps) w.ExitWhileCovered |= step.Name.Contains("OnExit");
-            }
-            if (w.StoppedAt < 0f && !bgm && (w.Preview || !Sound.IsBgmPlaying)) w.StoppedAt = t;
-            if (bgm && other) w.OverlapFrames++;
-            SceneBase current = GameManager.Scene.Current;
-            bool entered = !GameManager.Scene.IsLoading && current != null && current.IsEntered && current.gameObject.scene.name == toScene;
-            if (entered)
-            {
-                if (w.EnteredAt < 0f) w.EnteredAt = t;
-                if (bgm) w.BgmFramesAfterEnter++;
-                if (other && w.OtherAt < 0f) { w.OtherAt = t; w.OtherSeen = true; }
-                if (w.OtherAt >= 0f && t - w.OtherAt > 0.5f) yield break;
-                // 다음 소리가 없는 화면 (나만의 채보 탭에 미리 듣기 곡이 없을 때 등): 들어간 뒤 1.5초 보고 끝
-                if (w.OtherAt < 0f && t - w.EnteredAt > 1.5f) yield break;
-            }
-            yield return null;
-        }
-    }
-
-    /// <summary>이번 로딩 단계에 name이 들어간 단계가 있으면 true</summary>
-    private static bool HasStep(string name)
-    {
-        foreach (LoadingStep step in GameManager.Scene.LoadingSteps) if (step.Name.Contains(name)) return true;
-        return false;
-    }
-
+    /// <summary>씬 로딩이 끝나고 OnEnter까지 마칠 때까지 (PlayTestUtil.WaitScene과 달리 뒤 두 프레임을 기다리지 않는다: 페이드 인 시작을 재야 해서)</summary>
     private static IEnumerator WaitEntered(string sceneName)
     {
         float deadline = Time.realtimeSinceStartup + 20f;
@@ -430,38 +376,5 @@ public class BgmPlayTests
             Assert.Less(Time.realtimeSinceStartup, deadline, sceneName + " 대기 시간 초과");
             yield return null;
         }
-    }
-
-    private static IEnumerator Wait(float seconds)
-    {
-        float until = Time.unscaledTime + seconds;
-        while (Time.unscaledTime < until) yield return null;
-    }
-
-    /// <summary>키를 누른 상태로 바로 입력을 처리한다 (액션 콜백이 이 프레임에 불린다)</summary>
-    private static void Press(Key key)
-    {
-        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState(key));
-        InputSystem.Update();
-    }
-
-    private static void Release()
-    {
-        InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
-        InputSystem.Update();
-    }
-
-    private static T Get<T>(object target, string field)
-    {
-        FieldInfo info = target.GetType().GetField(field, Private);
-        Assert.IsNotNull(info, field);
-        return (T)info.GetValue(target);
-    }
-
-    private static void Call(object target, string method, params object[] args)
-    {
-        MethodInfo info = target.GetType().GetMethod(method, Private);
-        Assert.IsNotNull(info, method);
-        info.Invoke(target, args);
     }
 }
