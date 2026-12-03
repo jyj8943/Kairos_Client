@@ -45,12 +45,121 @@ public static class GameConstants
         public const int NoteShine = 8;
         /// <summary>판정 이펙트 (판정선·노트 위)</summary>
         public const int HitFx = 9;
-        public const int KeyCell = 10;
-        public const int KeyCellFrame = 11;
-        /// <summary>키 칸 마름모 (Key_DiamondLine · Key_Diamond)</summary>
-        public const int KeyDiamond = 12;
-        /// <summary>시작 키 글자 (TMP). 마름모와 같이 보이지 않으므로 뒤 판은 없다 (11/20)</summary>
-        public const int KeyLabel = 13;
+        /// <summary>키 칸 받침 Key_Plate (12/3 리디자인, 노트·판정 이펙트 위)</summary>
+        public const int KeyPlate = 10;
+        /// <summary>받침 위 라인 사이 칸막이</summary>
+        public const int KeyPlateDivider = 11;
+        /// <summary>키 칸 Key_Slot (평소 #16131F, 누르면 라인 색)</summary>
+        public const int KeyCell = 12;
+        /// <summary>누를 때 겹치는 흰 그라데이션 Key_SlotShine</summary>
+        public const int KeySlotShine = 13;
+        /// <summary>키 칸 테두리 Key_SlotFrame</summary>
+        public const int KeyCellFrame = 14;
+        /// <summary>키 칸 마름모 (Key_DiamondLine · Key_Diamond) · 키 이름 글자판 Key_LabelPlate (서로 겹치지 않는다)</summary>
+        public const int KeyDiamond = 15;
+        /// <summary>키 이름 글자 (TMP, 글자판 위)</summary>
+        public const int KeyLabel = 16;
+    }
+
+    /// <summary>
+    /// 인게임 왼쪽 정보 카드 3장 (기획서 3-4 「인게임 리디자인 (12/3)」 A4안, 1920×1080 기준 px).
+    /// 카드 3장을 InfoCards(VerticalLayoutGroup)로 묶어 화면 왼쪽 세로 가운데에 둔다. 카드 안 좌표는 카드 왼쪽 위 기준.
+    /// </summary>
+    public static class InGameInfoCard
+    {
+        /// <summary>진행 시계 스프라이트 폴더 (Resources 기준). 이미지는 2배 크기로 만들어 Image 크기로 줄여 쓴다</summary>
+        public const string SpriteFolder = "Images/InGame/InfoCard/";
+        public const string ProgressTrackSprite = "Progress_Track";
+        public const string ProgressTicksSprite = "Progress_Ticks";
+        public const string ProgressArcSprite = "Progress_Arc";
+        public const string ProgressHandSprite = "Progress_Hand";
+        public const string ProgressHandCapSprite = "Progress_HandCap";
+
+        /// <summary>묶음 왼쪽 x · 폭 · 높이 (x 60~680, y 189~891)</summary>
+        public const float GroupLeftPx = 60f;
+        public const float GroupWidthPx = 620f;
+        public const float GroupHeightPx = 702f;
+        /// <summary>카드 사이 간격</summary>
+        public const float SpacingPx = 18f;
+        /// <summary>카드 높이: 곡 정보 · 점수·판정 · 배속·밝기</summary>
+        public const float SongInfoHeightPx = 150f;
+        public const float ScoreJudgeHeightPx = 444f;
+        public const float SpeedBrightnessHeightPx = 72f;
+
+        /// <summary>카드 모서리 · 테두리 (RoundedRect12 · RoundedRect12Frame2를 Pixels Per Unit Multiplier로 늘려 쓴다)</summary>
+        public const float CornerPx = 14f;
+        public const float BorderPx = 2f;
+        /// <summary>카드에 쓰는 둥근 사각형 원본의 모서리 (RoundedRect12 · RoundedRect12Frame2)</summary>
+        public const float CornerSourcePx = 12f;
+
+        // ───── 곡 정보 카드 ─────
+        /// <summary>앨범 크기 · 카드 안 여백 (왼쪽 위 16)</summary>
+        public const float AlbumSizePx = 118f;
+        public const float AlbumInsetPx = 16f;
+        /// <summary>곡 이름 글자 크기 (Bold)</summary>
+        public const float SongTitleFontPx = 34f;
+
+        // ───── 점수 · 판정 카드 ─────
+        /// <summary>위 칸(진행 시계 + RATE · SCORE) 높이. 이 높이에 구분선 (화면 y 627)</summary>
+        public const float TopAreaHeightPx = 270f;
+        /// <summary>
+        /// 진행 시계 중심 (카드 안). x는 기준 그림 00_최종(화면 x 196 = 카드 안 136)에 맞춘다, y = 카드 위 + 135.
+        /// </summary>
+        public const float ClockCenterXPx = 136f;
+        public const float ClockCenterYPx = 135f;
+        /// <summary>시계 지름 (Progress_Track 원 지름)</summary>
+        public const float ClockDiameterPx = 192f;
+        /// <summary>시계 이미지(Track · Ticks · Arc) 크기: 원본 400px × 0.5 (원 바깥 여백 4px 포함)</summary>
+        public const float ClockImageSizePx = 200f;
+        /// <summary>바늘 Progress_Hand 크기 (길이 72 · 두께 4로 보이게 6×76, pivot = 바늘 축) · 축 Progress_HandCap 지름 14 (이미지 16)</summary>
+        public const float ClockHandWidthPx = 6f;
+        public const float ClockHandHeightPx = 76f;
+        public const float ClockHandCapImagePx = 16f;
+        /// <summary>퍼센트 글자: 중심에서 아래로 44, Bold 28</summary>
+        public const float ClockPercentOffsetYPx = 44f;
+        public const float ClockPercentFontPx = 28f;
+        /// <summary>퍼센트 글자 형식 ({0} = 0 ~ 100 정수)</summary>
+        public const string ClockPercentFormat = "{0}%";
+
+        /// <summary>RATE · SCORE 칸: 왼쪽 x · 오른쪽 끝 x (카드 안, 화면 330 · 650)</summary>
+        public const float StatLeftPx = 270f;
+        public const float StatRightPx = 590f;
+        /// <summary>RATE 라벨 · RATE 숫자 · 구분선 · SCORE 라벨 · SCORE 숫자 세로 중심 (카드 위에서)</summary>
+        public const float RateTitleCenterYPx = 44f;
+        public const float RateCenterYPx = 92f;
+        public const float StatDividerYPx = 135f;
+        public const float ScoreTitleCenterYPx = 162f;
+        public const float ScoreCenterYPx = 210f;
+        /// <summary>라벨 Bold 16 자간 4px (TMP characterSpacing = 4 ÷ 16 × 100 = 25) · 숫자 Bold 54</summary>
+        public const float StatTitleFontPx = 16f;
+        public const float StatTitleLetterSpacingPx = 4f;
+        public const float StatNumberFontPx = 54f;
+        public const float StatNumberHeightPx = 64f;
+
+        /// <summary>가로 구분선 좌우 여백 (카드 안 24 ~ 596)</summary>
+        public const float DividerInsetPx = 24f;
+        /// <summary>판정 4칸: 판정 이름 · 숫자 세로 중심 (카드 위에서), 숫자 Bold 40</summary>
+        public const float JudgeTitleCenterYPx = 305f;
+        public const float JudgeCountCenterYPx = 356f;
+        public const float JudgeCountFontPx = 40f;
+        /// <summary>판정 칸 사이 세로 구분선 위 · 아래 (카드 위에서)</summary>
+        public const float JudgeColumnDividerTopPx = 293f;
+        public const float JudgeColumnDividerBottomPx = 378f;
+        /// <summary>판정 4칸 아래 가로 구분선 (카드 위에서)</summary>
+        public const float FastSlowDividerYPx = 394f;
+        /// <summary>
+        /// FAST/SLOW 줄 세로 중심 · 막대 좌우 (카드 안 124 ~ 484) · 막대 높이 10 (직사각형).
+        /// 기준 그림(119 ~ 489)보다 양쪽 5px 좁혀 개수 칸에 네 자리(9999)가 들어가게 했다.
+        /// </summary>
+        public const float FastSlowCenterYPx = 419f;
+        public const float FastSlowBarLeftPx = 124f;
+        public const float FastSlowBarRightPx = 484f;
+        public const float FastSlowBarHeightPx = 10f;
+        /// <summary>FAST/SLOW 개수 칸 폭 · 막대와 사이 (개수는 FAST 막대 왼쪽 · SLOW 막대 오른쪽에 붙는다)</summary>
+        public const float FastSlowCountWidthPx = 50f;
+        public const float FastSlowCountGapPx = 4f;
+        /// <summary>FAST/SLOW 개수 글자 크기 (Bold, 네 자리 9999가 개수 칸 50px에 들어가는 크기)</summary>
+        public const float FastSlowCountFontPx = 20f;
     }
 
     /// <summary>인게임 플레이 규칙 (기획서 2-1). 판정 범위 기본값은 잠정치이며 InGameScene 인스펙터에서 조정한다</summary>
@@ -105,10 +214,10 @@ public static class GameConstants
 
         /// <summary>
         /// 인게임 왼쪽 판정 패널의 판정 이름 이미지 배율 (11/19, 기어 판정 글자와 같은 이미지).
-        /// 판정 4개: 이미지 안 글자 높이 약 93px × 0.195 ≈ 18px (바꾸기 전 TMP 카트 고딕 21의 대문자 높이 18.1px).
+        /// 판정 4개 (12/3 리디자인: 판정 4칸 가로): 이미지 안 글자 높이 약 93px → 26px (26 ÷ 93 ≈ 0.28).
         /// FAST·SLOW: 이미지 안 글자 높이 약 34px × 0.405 ≈ 13.8px (바꾸기 전 TMP 16의 대문자 높이 13.8px).
         /// </summary>
-        public const float PanelJudgeImageScale = 0.195f;
+        public const float PanelJudgeImageScale = 26f / 93f;
         public const float PanelFastSlowImageScale = 0.405f;
 
         /// <summary>첫 노트 전 최소 준비 시간 (초)</summary>
@@ -247,15 +356,18 @@ public static class GameConstants
         /// 월드 크기는 카메라 높이(orthographicSize × 2)를 KeyCellReferenceHeightPx로 나눠 바꾼다 (해상도가 바뀌어도 같은 비율)
         /// </summary>
         public const float KeyCellHeightPx = 120f;
-        public const float KeyCellSidePaddingPx = 4f;
+        /// <summary>키 칸(Key_Slot)을 라인 양옆에서 띄우는 거리 (px, 12/3)</summary>
+        public const float KeyCellSidePaddingPx = 6f;
+        /// <summary>키 칸(Key_Slot)을 키 칸 영역 위아래에서 띄우는 거리 (px, 12/3)</summary>
+        public const float KeyCellVerticalPaddingPx = 8f;
         public const float KeyCellReferenceHeightPx = 1080f;
 
         /// <summary>
-        /// 판정선 두께 (1080 화면 기준 px, 기획서 3-4 「인게임 톤 개편 (11/18)」 판정선 이미지). 세로 중심은 씬의 JudgeLine 위치(y 900) 그대로이고,
-        /// 폭은 기어 폭(라인 폭 × 라인 수). GearView가 Init에서 SpriteRenderer.size를 맞춘다.
-        /// JudgeLine.png(542×69)의 Pixels Per Unit 310.5는 이 값 24px에 이미지 세로 69px가 맞게 정한 값이다 (좌우 9-slice 테두리가 위아래 테두리와 같은 굵기로 보이게).
+        /// 판정선 두께 (1080 화면 기준 px, 기획서 3-4 「인게임 리디자인 (12/3)」: 24 → 18). 세로 중심은 씬의 JudgeLine 위치(y 900) 그대로이고
+        /// (노트가 닿는 높이 · 판정 타이밍은 그대로), 폭은 기어 폭(라인 폭 × 라인 수, 양옆 테두리 안쪽 끝까지). GearView가 Init에서 SpriteRenderer.size를 맞춘다.
+        /// JudgeLine.png 9-slice는 좌우만이라 두께를 바꿔도 끝 모양은 그대로다.
         /// </summary>
-        public const float JudgeLineThicknessPx = 24f;
+        public const float JudgeLineThicknessPx = 18f;
 
         /// <summary>
         /// 판정 패널 · 결과용 판정 이미지 폴더 (밝은 바탕용 진한 색, 11/20). 이름은 기어용(JudgeSpriteFolder)과 같다.
@@ -289,31 +401,50 @@ public static class GameConstants
         /// <summary>라인마다 미리 만들어 두는 이펙트 수. 다 쓰고 있으면 가장 오래된 것을 다시 쓴다</summary>
         public const int HitFxPoolPerLane = 6;
 
-        // ───── 키 칸 마름모 · 시작 키 글자 안내 (11/20) ─────
+        // ───── 키 칸 (11/20 마름모, 12/3 리디자인 K4: 받침 · 칸 · 마름모 · 키 이름) ─────
 
         /// <summary>키 칸 스프라이트 폴더 (Resources 기준)</summary>
         public const string KeyCellSpriteFolder = "Images/InGame/KeyCell/";
-        /// <summary>키 칸 마름모 세로 중심 (1080 화면 위에서 px)</summary>
-        public const float KeyDiamondCenterYPx = 1020f;
+        /// <summary>키 칸 마름모 세로 중심 (1080 화면 위에서 px, 12/3: 1020 → 1004)</summary>
+        public const float KeyDiamondCenterYPx = 1004f;
         /// <summary>Key_DiamondLine · Key_Diamond 반대각 (px, 이미지 76px = 표시 38px)</summary>
         public const float KeyDiamondHalfDiagonalPx = 16f;
         /// <summary>Key_Diamond 이미지의 반대각 (원본 px)</summary>
         public const float KeyDiamondSourceHalfDiagonalPx = 32f;
         /// <summary>평소 가운데 점(Key_Diamond) 배율 (반대각 16 × 0.375 = 6)</summary>
         public const float KeyDiamondDotScale = 0.375f;
-        /// <summary>시작 키 글자 크기 (px, 굵게)</summary>
-        public const float KeyLabelHintFontPx = 34f;
+        /// <summary>키 이름 글자 크기 (px, Bold, 늘 보인다). 글자는 InGameInput.GetLaneKeyLabels()</summary>
+        public const float KeyLabelFontPx = 18f;
+        /// <summary>키 이름 글자 · 글자판 세로 중심 (1080 화면 위에서 px)</summary>
+        public const float KeyLabelCenterYPx = 1048f;
+        /// <summary>키 이름 글자판 Key_LabelPlate 크기 (px)</summary>
+        public const float KeyLabelPlateWidthPx = 32f;
+        public const float KeyLabelPlateHeightPx = 24f;
+        /// <summary>받침 Key_Plate: 키 칸 위 끝보다 이만큼(px) 위에서 시작해 화면 아래 끝까지</summary>
+        public const float KeyPlateTopAbovePx = 6f;
+        /// <summary>받침 Key_Plate: 양옆 테두리 가운데에서 바깥으로 나가는 거리 (px, 양옆 틀 폭과 같아 틀과 이어진다)</summary>
+        public const float KeyPlateOverhangPx = 18f;
+        /// <summary>받침 위 라인 사이 칸막이 폭 (px)</summary>
+        public const float KeyPlateDividerWidthPx = 2f;
 
-        // 시작 키 글자 안내 (11/20 수정, KeyLabelHintRules): 글자와 마름모를 차례로 바꾼다 (같이 보이지 않음)
-        /// <summary>메트로놈이 있을 때 (박): −4박 글자 보임 · −1박 글자 사라지기 시작 · −0.5박 마름모 나타나기 시작 · 0박 마름모만</summary>
-        public const double KeyHintShowBeat = -4;
-        public const double KeyHintLabelFadeBeat = -1;
-        public const double KeyHintDiamondFadeBeat = -0.5;
-        public const double KeyHintEndBeat = 0;
-        /// <summary>메트로놈이 없을 때 (판 시작 후 초): 1.0초 글자 사라지기 시작 · 1.25초 마름모 나타나기 시작 · 1.5초 마름모만</summary>
-        public const double KeyHintLabelFadeSeconds = 1.0;
-        public const double KeyHintDiamondFadeSeconds = 1.25;
-        public const double KeyHintEndSeconds = 1.5;
+        // ───── 기어 테두리 · 양옆 틀 (12/3 리디자인 G1 · F1) ─────
+
+        /// <summary>기어 꾸밈 스프라이트 폴더 (Resources 기준): Gear_SideFrame · Gear_JudgeDiamond</summary>
+        public const string GearSpriteFolder = "Images/InGame/Gear/";
+        public const string GearSideFrameSprite = "Gear_SideFrame";
+        public const string GearJudgeDiamondSprite = "Gear_JudgeDiamond";
+        /// <summary>양옆 테두리 폭 (px, 흰색). 테두리 가운데 x = ±(라인 폭 × 2 + 폭 ÷ 2) (GearLayoutRules.BorderCenterX)</summary>
+        public const float GearBorderWidthPx = 2f;
+        /// <summary>테두리 안쪽 라벤더 빛 번짐 폭 (px)</summary>
+        public const float GearBorderGlowWidthPx = 14f;
+        /// <summary>양옆 바깥 틀 Gear_SideFrame 폭 (px, 화면 높이 전체, 오른쪽은 flipX)</summary>
+        public const float GearSideFrameWidthPx = 18f;
+        /// <summary>판정선 높이 마름모 Gear_JudgeDiamond 반대각 (px)</summary>
+        public const float GearJudgeDiamondHalfDiagonalPx = 16f;
+        /// <summary>Gear_JudgeDiamond 이미지의 반대각 (원본 px, 2배 크기로 만든 이미지)</summary>
+        public const float GearJudgeDiamondSourceHalfDiagonalPx = 32f;
+        /// <summary>판정선 높이 마름모 중심: 테두리 가운데에서 바깥으로 이만큼(px)</summary>
+        public const float GearJudgeDiamondOffsetPx = 10f;
 
         /// <summary>테스트 플레이: 시작 위치 이만큼(초) 앞의 음악부터 들려준다 (첫 노트 전 준비 시간)</summary>
         public const double TestPlayLeadInSeconds = 2.0;

@@ -190,10 +190,10 @@ public class UITheme : ScriptableObject
     [Tooltip("셋째 줄 랭크 멘트 (80, 72, 110)")]
     public Color resultDialogLine = new Color32(80, 72, 110, 255);
 
-    [Header("인게임 왼쪽 패널 (11/19 라벤더 불투명: 곡 정보 카드 · 판정 패널 · 배속·밝기 카드, 밝기와 상관없이 고정. 글자는 메뉴용 색)")]
-    [Tooltip("패널 바탕 (라벤더 불투명 #F4F1F8, 뒤 흐림 없음)")]
-    public Color inGamePanel = new Color32(0xF4, 0xF1, 0xF8, 0xFF);
-    [Tooltip("패널 1px 테두리 (흰색)")]
+    [Header("인게임 왼쪽 정보 카드 (12/3 리디자인: 곡 정보 · 점수·판정 · 배속·밝기 카드, 밝기와 상관없이 고정. 글자는 메뉴용 색 textPrimary · textMuted, 구분선 divider)")]
+    [Tooltip("카드 바탕 (팝업 계열 #FAF8FD 94%, 뒤 흐림 없음)")]
+    public Color inGamePanel = new Color(0xFA / 255f, 0xF8 / 255f, 0xFD / 255f, 0.94f);
+    [Tooltip("카드 2px 테두리 (흰색)")]
     public Color inGamePanelBorder = Color.white;
     [Tooltip("RATE · SCORE 박스 바탕 (흰색)")]
     public Color inGameStatBox = Color.white;
@@ -203,16 +203,22 @@ public class UITheme : ScriptableObject
     public Color inGameBrightnessBarOn = new Color32(0x3E, 0x9B, 0xE0, 0xFF);
     [Tooltip("배속·밝기 카드 밝기 막대 꺼진 칸 (rgba(44,40,56) 14%)")]
     public Color inGameBrightnessBarOff = new Color(44 / 255f, 40 / 255f, 56 / 255f, 0.14f);
+    [Tooltip("진행 시계 테두리 Progress_Track (#2C2838 16%). 눈금 · 호 · 바늘은 색이 이미지에 들어 있어 흰색")]
+    public Color inGameProgressTrack = new Color(0x2C / 255f, 0x28 / 255f, 0x38 / 255f, 0.16f);
 
-    [Header("인게임 · 기어 (기획서 3-4 「인게임 톤 개편 (11/18)」, 어두운 기어)")]
-    [Tooltip("기어 바탕 LaneBackground (불투명 #17141F, 11/19: 레인 안으로 BGA·일러스트가 비치지 않게)")]
-    public Color gearBackground = new Color32(0x17, 0x14, 0x1F, 0xFF);
-    [Tooltip("양옆 테두리 Border_Left · Border_Right (#7CC4FA 55%)")]
+    [Header("인게임 · 기어 (기획서 3-4 「인게임 리디자인 (12/3)」 G1 남보라 기어)")]
+    [Tooltip("기어 바탕 LaneBackground (남보라 #1E1A2C 98%)")]
+    public Color gearBackground = new Color(0x1E / 255f, 0x1A / 255f, 0x2C / 255f, 0.98f);
+    [Tooltip("에디터 그리드 양옆 테두리 (#7CC4FA 55%, UIThemeColor GearBorder). 인게임 기어 테두리는 gearEdge")]
     public Color gearBorder = new Color(0x7C / 255f, 0xC4 / 255f, 0xFA / 255f, 0.55f);
-    [Tooltip("라인 구분선 (흰색 8%)")]
-    public Color laneDivider = new Color(1f, 1f, 1f, 0.08f);
-    [Tooltip("마디선 (흰색 35%)")]
-    public Color measureLine = new Color(1f, 1f, 1f, 0.35f);
+    [Tooltip("인게임 기어 양옆 테두리 Border_Left · Border_Right (흰색 2px, 12/3)")]
+    public Color gearEdge = Color.white;
+    [Tooltip("테두리 안쪽 14px 빛 번짐 Border_LeftGlow · Border_RightGlow (라벤더 #C8BEE6, 옅게)")]
+    public Color gearEdgeGlow = new Color(0xC8 / 255f, 0xBE / 255f, 0xE6 / 255f, 0.22f);
+    [Tooltip("라인 구분선 (라벤더 #C8BEE6 11%)")]
+    public Color laneDivider = new Color(0xC8 / 255f, 0xBE / 255f, 0xE6 / 255f, 0.11f);
+    [Tooltip("마디선 (라벤더 #C8BEE6 24%, 2px)")]
+    public Color measureLine = new Color(0xC8 / 255f, 0xBE / 255f, 0xE6 / 255f, 0.24f);
 
     [Header("인게임 · 노트 (11/20: 라인 색 노트. 바깥 라인 0·3 라벤더, 안쪽 라인 1·2 하늘. NoteColor(lane)으로 고른다)")]
     [Tooltip("바깥 라인(0·3, A · ') 노트 · 키 칸 마름모 (#B4A6FF)")]
@@ -234,21 +240,25 @@ public class UITheme : ScriptableObject
     [Tooltip("시작 MISS 롱노트 색 (몸통 · 머리 끝까지 이 색, 몸통 알파는 같은 그라데이션)")]
     public Color longNoteMissed = new Color32(0x5A, 0x5A, 0x5E, 0xFF);
 
-    [Header("인게임 · 키 칸 · 라인 빛 (판정선은 이미지 그대로라 색이 없다)")]
-    [Tooltip("키 칸 평소 바탕 (불투명 rgb(44,40,56), 11/19)")]
-    public Color keyCell = new Color(44 / 255f, 40 / 255f, 56 / 255f, 1f);
-    [Tooltip("키 칸 평소 테두리 (흰색 12%)")]
-    public Color keyCellFrame = new Color(1f, 1f, 1f, 0.12f);
-    [Tooltip("시작 키 글자 안내 글자 (흰색, 11/20: 평소에는 글자를 끄고 판 시작 때만 보인다)")]
+    [Header("인게임 · 키 칸 K4 · 라인 빛 (12/3 리디자인. 판정선은 이미지 그대로라 색이 없다. 누르면 칸 · 글자 · 라인 빛 = 라인 색 NoteColor)")]
+    [Tooltip("받침 Key_Plate 위 라인 사이 칸막이 (라벤더 #C9BFEF 20%). 받침 자체는 색이 이미지에 들어 있어 흰색")]
+    public Color keyPlateDivider = new Color(0xC9 / 255f, 0xBF / 255f, 0xEF / 255f, 0.20f);
+    [Tooltip("키 칸 Key_Slot 평소 (#16131F). 누르면 라인 색")]
+    public Color keyCell = new Color32(0x16, 0x13, 0x1F, 0xFF);
+    [Tooltip("키 칸 테두리 Key_SlotFrame 평소 (라벤더 #C9BFEF 18%)")]
+    public Color keyCellFrame = new Color(0xC9 / 255f, 0xBF / 255f, 0xEF / 255f, 0.18f);
+    [Tooltip("키 칸 테두리 누를 때 (흰색)")]
+    public Color keyCellFramePressed = Color.white;
+    [Tooltip("누를 때 겹치는 그라데이션 Key_SlotShine (흰색, 위 0 → 아래 100%는 이미지에 들어 있다)")]
+    public Color keySlotShine = Color.white;
+    [Tooltip("키 이름 평소 글자 (흰색, 늘 보인다). 누르면 라인 색")]
     public Color keyLabel = Color.white;
-    [Tooltip("키 칸 누를 때 채움 (#3E9BE0)")]
-    public Color keyCellPressed = new Color32(0x3E, 0x9B, 0xE0, 0xFF);
-    [Tooltip("키 칸 누를 때 테두리 (채움과 같은 색)")]
-    public Color keyCellFramePressed = new Color32(0x3E, 0x9B, 0xE0, 0xFF);
+    [Tooltip("키 이름 글자판 Key_LabelPlate (흰색 7%)")]
+    public Color keyLabelPlate = new Color(1f, 1f, 1f, 0.07f);
     [Tooltip("키 칸 마름모 누를 때 채움 Key_Diamond (흰색, 평소는 라인 색 NoteColor)")]
     public Color keyDiamondPressed = Color.white;
-    [Tooltip("누른 라인 빛 LaneGlow (하늘색, 알파 = 판정선 쪽 가장 진한 곳)")]
-    public Color laneGlow = new Color(0x3E / 255f, 0x9B / 255f, 0xE0 / 255f, 0.55f);
+    [Tooltip("누른 라인 빛 LaneGlow 알파 (판정선 쪽 가장 진한 곳). 색은 라인 색 NoteColor")]
+    [Range(0f, 1f)] public float laneGlowAlpha = 0.55f;
 
     [Header("인게임 · 판정 이펙트 R2 (11/20). 색 C = 판정별 색, 밝은 색 L = C와 흰색을 hitFxLightMix만큼 섞은 색. MISS는 이펙트 없음")]
     [Tooltip("PERFECT 이펙트 색 (#FFA698, 기어 PERFECT 그라데이션의 가운데)")]

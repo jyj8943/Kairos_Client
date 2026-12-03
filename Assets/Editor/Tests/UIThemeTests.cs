@@ -122,21 +122,27 @@ public class UIThemeTests
         {
             Assert.IsNotNull(target, "UITheme 에셋");
             string who = target == theme ? "기본값" : "에셋";
-            AssertHex("17141F", 1f, target.gearBackground, who + " 기어 바탕 불투명 #17141F (11/19)");
-            AssertHex("7CC4FA", 0.55f, target.gearBorder, who + " 기어 양옆 테두리");
-            AssertHex("FFFFFF", 0.08f, target.laneDivider, who + " 라인 구분선");
-            AssertHex("FFFFFF", 0.35f, target.measureLine, who + " 마디선");
+            // 12/3 리디자인 G1 남보라 기어
+            AssertHex("1E1A2C", 0.98f, target.gearBackground, who + " 기어 바탕 #1E1A2C 98%");
+            AssertHex("7CC4FA", 0.55f, target.gearBorder, who + " 에디터 그리드 양옆 테두리 (인게임은 gearEdge)");
+            AssertHex("FFFFFF", 1f, target.gearEdge, who + " 기어 양옆 테두리 흰색");
+            AssertHex("C8BEE6", 0.11f, target.laneDivider, who + " 라인 구분선 라벤더 11%");
+            AssertHex("C8BEE6", 0.24f, target.measureLine, who + " 마디선 라벤더 24%");
             AssertHex("B4A6FF", 1f, target.noteOuter, who + " 바깥 라인 노트 라벤더 (11/20)");
             AssertHex("7CC4FA", 1f, target.noteInner, who + " 안쪽 라인 노트 하늘 (11/20)");
-            AssertRgb(44, 40, 56, 1f, target.keyCell, who + " 키 칸 평소 불투명 (11/19)");
-            AssertHex("FFFFFF", 0.12f, target.keyCellFrame, who + " 키 칸 테두리");
-            AssertHex("FFFFFF", 1f, target.keyLabel, who + " 시작 키 글자 흰색 (11/20)");
-            AssertHex("3E9BE0", 1f, target.keyCellPressed, who + " 키 칸 누름");
+            // 12/3 리디자인 K4 키 칸
+            AssertHex("16131F", 1f, target.keyCell, who + " 키 칸 Key_Slot #16131F");
+            AssertHex("C9BFEF", 0.18f, target.keyCellFrame, who + " 키 칸 테두리 라벤더 18%");
+            AssertHex("FFFFFF", 1f, target.keyCellFramePressed, who + " 키 칸 테두리 누름 흰색");
+            AssertHex("C9BFEF", 0.20f, target.keyPlateDivider, who + " 받침 칸막이 라벤더 20%");
+            AssertHex("FFFFFF", 0.07f, target.keyLabelPlate, who + " 키 이름 글자판 흰 7%");
+            AssertHex("FFFFFF", 1f, target.keyLabel, who + " 키 이름 흰색");
             AssertHex("FFFFFF", 1f, target.keyDiamondPressed, who + " 키 칸 마름모 누름 흰색 (11/20)");
             AssertHex("A9A3B8", 1f, target.comboTitle, who + " 콤보 라벨");
             AssertHex("FFFFFF", 1f, target.comboNumber, who + " 콤보 숫자");
-            // 11/19 왼쪽 패널 라벤더 불투명 (배경 · BGA 와이어프레임)
-            AssertHex("F4F1F8", 1f, target.inGamePanel, who + " 인게임 패널 #F4F1F8");
+            // 12/3 왼쪽 정보 카드 (#FAF8FD 94%)
+            AssertHex("FAF8FD", 0.94f, target.inGamePanel, who + " 인게임 카드 #FAF8FD 94%");
+            AssertHex("2C2838", 0.16f, target.inGameProgressTrack, who + " 진행 시계 테두리 #2C2838 16%");
             AssertHex("FFFFFF", 1f, target.inGamePanelBorder, who + " 인게임 패널 테두리 흰색");
             AssertHex("FFFFFF", 1f, target.inGameStatBox, who + " RATE·SCORE 박스 흰색");
             AssertRgb(44, 40, 56, 0.14f, target.inGameStatBoxBorder, who + " 박스 테두리 14%");

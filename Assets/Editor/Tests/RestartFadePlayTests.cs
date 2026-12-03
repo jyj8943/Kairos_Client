@@ -265,7 +265,6 @@ public class RestartFadePlayTests
         Assert.AreEqual(4, next.CountInClickDspTimes.Count, "새 판 클릭 4개 예약");
         foreach (double dsp in next.CountInClickDspTimes) Assert.Greater(dsp, enterDsp - 1e-3, "첫 카운트인 클릭은 걷기 끝 뒤");
         Assert.AreEqual(next.CountInClickDspTimes.Count, GameManager.Sound.ActiveScheduledSfxCount, "예약은 새 판 클릭만 (이전 판 클릭 없음)");
-        Assert.IsFalse(Get<bool>(next, "isKeyHintOver"), "시작 키 글자 안내 진행 중");
         Assert.AreEqual(savedMusic, GameManager.Sound.MusicVolume, 1e-6f, "설정 음악 음량 그대로");
         Assert.AreEqual(savedMaster, GameManager.Sound.MasterVolume, 1e-6f, "설정 메인 음량 그대로");
         Assert.AreEqual(1f, GameManager.Sound.MusicFadeMultiplier, 1e-6f, "새 판 음악 계수 1");

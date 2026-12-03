@@ -9,7 +9,8 @@ using UnityEngine.TestTools;
 /// <summary>
 /// 인게임 배치 개정(기획서 3-4, 11/13) 실제 씬 확인 (ComboPlayTests와 같은 방식: EnterPlayMode + Bootstrapper, 코드로 만든 채보, 자동 플레이).
 /// - 나만의 채보 테스트 플레이: CUSTOM 뱃지·채보 이름·Lv.·테스트 플레이(자동 플레이) 표시
-/// - 곡 진행 바가 오르고, 일시정지 중에는 멈춘다
+/// - 진행 시계가 오르고, 일시정지 중에는 멈춘다. 일시정지 중에 진행 0 · 0.37 · 1의 호 · 바늘 · 퍼센트, FAST/SLOW 막대 0/0 · 1/0 · 31/24,
+///   큰 숫자(100.00% · 1000000 · 9999) 넘침 없음, 정보 카드 3장 위치를 본다 (12/3 리디자인)
 /// - 자동 플레이가 노트를 칠 때 키 칸이 밝아지고, 일시정지하면 꺼진다
 /// - 일찍 쳐 GREAT면 판정 글자 위 FAST와 판정 패널 GREAT·FAST 개수가 오르고, 다음 PERFECT가 나도 FAST는 남은 시간(0.47초 유지)만큼 남는다
 /// </summary>
@@ -34,6 +35,18 @@ public class InGameHudPlayTests
     {
         scene = null;
         yield return new ExitPlayMode();
+    }
+
+    private static Transform FindDeep(Transform root, string name)
+    {
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
+        return null;
+    }
+
+    private static TMP_Text FindText(Transform root, string name)
+    {
+        Transform t = FindDeep(root, name);
+        return t != null ? t.GetComponent<TMP_Text>() : null;
     }
 
     private static TValue Get<TValue>(object target, string field)
@@ -121,7 +134,7 @@ public class InGameHudPlayTests
         }
         Assert.IsTrue(sawPressed, "자동 플레이가 칠 때 키 칸이 밝아짐");
         float progress = canvas.Progress;
-        Assert.Greater(progress, 0f, "진행 바가 오름");
+        Assert.Greater(progress, 0f, "진행 시계가 오름");
         Assert.Less(progress, 1f);
 
         MethodInfo pause = typeof(InGameScene).GetMethod("RequestPause", Private);
@@ -131,9 +144,71 @@ public class InGameHudPlayTests
             Assert.IsFalse(gear.IsKeyCellPressed(lane), $"일시정지하면 키 칸 꺼짐 (라인 {lane})");
         float pausedProgress = canvas.Progress;
         yield return WaitRealtime(1f);
-        Assert.AreEqual(pausedProgress, canvas.Progress, 1e-6f, "일시정지 중 진행 바 멈춤");
+        Assert.AreEqual(pausedProgress, canvas.Progress, 1e-6f, "일시정지 중 진행 시계 멈춤");
 
-        Debug.Log($"[InGameHudPlayTest] H1: 뱃지 CUSTOM, 채보 이름 보임, 진행 바 {progress:0.000} → 일시정지 1초 뒤 {canvas.Progress:0.000}, 키 칸 눌림 봄 {sawPressed}");
+        // ── 12/3 정보 카드 확인 (일시정지 중이라 Update가 값을 덮어쓰지 않는다) ──
+        System.Text.StringBuilder card = new System.Text.StringBuilder();
+        foreach (float ratio in new[] { 0f, 0.37f, 1f })
+        {
+            canvas.SetProgress(ratio);
+            Assert.AreEqual(InGameHudRules.ClockFill(ratio), canvas.ProgressArc.fillAmount, 1e-6f, ratio + " fillAmount");
+            Assert.AreEqual(Mathf.DeltaAngle(0f, InGameHudRules.ClockHandAngle(ratio)), Mathf.DeltaAngle(0f, canvas.ProgressHandAngle), 1e-3f, ratio + " 바늘 각도");
+            Assert.AreEqual(InGameHudRules.ClockPercent(ratio) + "%", canvas.ProgressText, ratio + " 퍼센트");
+            card.Append($"진행 {ratio}: fill {canvas.ProgressArc.fillAmount:0.000}, 바늘 z {canvas.ProgressHandAngle:0.0}° ({InGameHudRules.ClockHandAngle(ratio):0.0}), \"{canvas.ProgressText}\" / ");
+        }
+        Assert.AreEqual(UnityEngine.UI.Image.Type.Filled, canvas.ProgressArc.type);
+        Assert.AreEqual(UnityEngine.UI.Image.FillMethod.Radial360, canvas.ProgressArc.fillMethod);
+        Assert.AreEqual((int)UnityEngine.UI.Image.Origin360.Top, canvas.ProgressArc.fillOrigin);
+        Assert.IsTrue(canvas.ProgressArc.fillClockwise);
+        Assert.Greater(canvas.ProgressHand.transform.GetSiblingIndex(), canvas.ProgressLabel.transform.GetSiblingIndex(), "바늘이 퍼센트 글자 위");
+
+        Img_JudgePanel panel = canvas.JudgePanel;
+        int[,] fastSlow = { { 0, 0 }, { 1, 0 }, { 31, 24 } };
+        for (int i = 0; i < 3; i++)
+        {
+            panel.SetFastSlowGauge(fastSlow[i, 0], fastSlow[i, 1]);
+            bool has = ResultFormat.TryGetFastRatio(fastSlow[i, 0], fastSlow[i, 1], out float fr);
+            Assert.AreEqual(has ? fr : 0f, panel.FastFillRatio, 1e-6f, "FAST 채움");
+            Assert.AreEqual(has ? 1f - fr : 0f, panel.SlowFillRatio, 1e-6f, "SLOW 채움");
+            card.Append($"FAST/SLOW {fastSlow[i, 0]}/{fastSlow[i, 1]}: FAST {panel.FastFillRatio:0.0000} · SLOW {panel.SlowFillRatio:0.0000} / ");
+        }
+        Assert.AreEqual(UITheme.Current.judgeFast, panel.FastCountText.color, "FAST 개수 글자색");
+        Assert.AreEqual(UITheme.Current.judgeSlow, panel.SlowCountText.color, "SLOW 개수 글자색");
+
+        // 큰 숫자 넘침 (100.00% · 1000000 · 9999)
+        string[] overflowNames = { "Txt_Rate", "Txt_Score", "Txt_PerfectCount", "Txt_GreatCount", "Txt_GoodCount", "Txt_MissCount", "Txt_FastCount", "Txt_SlowCount", "Txt_Progress" };
+        string[] overflowTexts = { "100.00%", "1000000", "<mspace=0.62em>9999</mspace>", "<mspace=0.62em>9999</mspace>", "<mspace=0.62em>9999</mspace>", "<mspace=0.62em>9999</mspace>", "<mspace=0.62em>9999</mspace>", "<mspace=0.62em>9999</mspace>", "100%" };
+        for (int i = 0; i < overflowNames.Length; i++)
+        {
+            TMP_Text t = FindText(canvas.transform, overflowNames[i]);
+            Assert.IsNotNull(t, overflowNames[i]);
+            t.text = overflowTexts[i];
+            t.ForceMeshUpdate();
+            Assert.IsFalse(t.isTextOverflowing, overflowNames[i] + " 넘침");
+            Assert.LessOrEqual(t.preferredWidth, t.rectTransform.rect.width + 0.5f, overflowNames[i] + " 글자 폭 ≤ 칸 폭");
+            card.Append($"{overflowNames[i]} {t.preferredWidth:0.0}/{t.rectTransform.rect.width:0}px / ");
+        }
+
+        // 카드 3장 위치 (1920×1080 기준, 화면 세로 가운데)
+        RectTransform canvasRect = (RectTransform)canvas.transform;
+        string[] cards = { "Img_SongInfo", "Img_JudgePanel", "Img_SpeedBrightnessCard" };
+        float[] tops = { 189f, 357f, 819f }, bottoms = { 339f, 801f, 891f };
+        Vector3[] corners = new Vector3[4];
+        for (int i = 0; i < cards.Length; i++)
+        {
+            RectTransform rt = (RectTransform)FindDeep(canvas.transform, cards[i]);
+            rt.GetWorldCorners(corners);
+            Vector3 min = canvasRect.InverseTransformPoint(corners[0]), max = canvasRect.InverseTransformPoint(corners[2]);
+            float scale = 1080f / canvasRect.rect.height;
+            float x0 = (min.x - canvasRect.rect.xMin) * scale, x1 = (max.x - canvasRect.rect.xMin) * scale;
+            float y0 = (canvasRect.rect.yMax - max.y) * scale, y1 = (canvasRect.rect.yMax - min.y) * scale;
+            Assert.AreEqual(60f, x0, 0.5f, cards[i] + " 왼쪽"); Assert.AreEqual(680f, x1, 0.5f, cards[i] + " 오른쪽");
+            Assert.AreEqual(tops[i], y0, 0.5f, cards[i] + " 위"); Assert.AreEqual(bottoms[i], y1, 0.5f, cards[i] + " 아래");
+            card.Append($"{cards[i]} ({x0:0},{y0:0})~({x1:0},{y1:0}) / ");
+        }
+        Debug.Log("[InGameHudPlayTest] H1 정보 카드: " + card);
+
+        Debug.Log($"[InGameHudPlayTest] H1: 뱃지 CUSTOM, 채보 이름 보임, 진행 시계 {progress:0.000} ({canvas.ProgressText}, 바늘 {canvas.ProgressHandAngle:0.0}°) → 일시정지 1초 뒤 {canvas.Progress:0.000}, 키 칸 눌림 봄 {sawPressed}");
     }
 
     /// <summary>H2: 일찍 쳐 GREAT → FAST 표시·판정 패널 GREAT 1·FAST 1·정확도, 0.2초 뒤 PERFECT → FAST 그대로·PERFECT 1, 판정 글자는 PERFECT로 처음부터 다시</summary>

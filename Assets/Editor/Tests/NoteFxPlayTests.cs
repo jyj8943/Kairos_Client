@@ -9,13 +9,11 @@ using UnityEngine.TestTools;
 /// <summary>
 /// 노트 색 · 판정 이펙트 · 키 칸 (11/20, 기획서 3-4 「노트 · 판정 이펙트」) 실제 씬 확인. 테스트 안에서 만든 작은 채보, 곡 시간 10초 안.
 /// F1. 0박부터 테스트 플레이(메트로놈 있음):
-///     - 그리는 순서표, 라인별 숏노트 · 롱노트 머리 · 몸통 · 꼬리 색, 광택 크기 · 위치, 키 칸 마름모 (평소 · 누름)
-///     - 키 글자 안내: −2박 1, −0.5박 약 0.5, 0박 뒤 0
+///     - 그리는 순서표, 라인별 숏노트 · 롱노트 머리 · 몸통 · 꼬리 색, 광택 크기 · 위치
+///     - 키 칸 K4 (12/3): 마름모 · 키 이름 처음부터 보임, 키 이름 = 입력 바인딩, 누름 · 놓음 색
 ///     - PERFECT · GREAT · GOOD · MISS 숏노트 4개 + 2박 롱노트(머리 PERFECT, 끝에서 뗌): 이펙트 1 + 1 + 1 + 0 + 9 = 12번, 판정별 색 C
 ///     - 이펙트 풀: 판 도중 생성 0, 라인별 최대 동시 사용 수
 /// F3. 롱노트 모양 상태별 (11/20 정정): 내려오는 중 · 누르는 동안 · 떼기 직전 · 시작 MISS.
-/// F2. 8박부터 테스트 플레이(메트로놈 없음): 키 글자 0.5초 1, 1.25초 약 0.5, 1.5초 0.
-///     일시정지 → 이어 하기 뒤에는 0. F5 다시 하기 → isRetry여도 새 판이라 같은 안내 (글자 1 → 1.5초에 마름모 1).
 /// </summary>
 public class NoteFxPlayTests
 {
@@ -138,9 +136,9 @@ public class NoteFxPlayTests
 
     private static string Hex(Color c) => "#" + ColorUtility.ToHtmlStringRGBA(c);
 
-    /// <summary>F1: 0박 시작 — 정렬 · 노트 색 · 키 칸 · 키 글자(메트로놈) · 판정 이펙트 · 롱노트 틱 이펙트 · 풀</summary>
+    /// <summary>F1: 0박 시작 — 정렬 · 노트 색 · 키 칸(K4) · 판정 이펙트 · 롱노트 틱 이펙트 · 풀</summary>
     [UnityTest]
-    public IEnumerator F1_CountInPlay_ColorsFxKeyHint()
+    public IEnumerator F1_CountInPlay_ColorsFxKeyCells()
     {
         yield return StartPlay(Chart(
             Short(2f, 0), Short(2.5f, 1), Short(3f, 2), Short(3.5f, 3),
@@ -172,7 +170,7 @@ public class NoteFxPlayTests
                 continue;
             }
             key = System.Text.RegularExpressions.Regex.Replace(key, "_[0-9]+$", "_n");
-            if (key.StartsWith("Label")) key = "KeyLabel";
+            if (key == "Label") key = "KeyLabel";
             if (!orders.ContainsKey(key)) orders[key] = r.sortingOrder;
             else Assert.AreEqual(orders[key], r.sortingOrder, key + " 같은 종류는 같은 순서");
         }
@@ -187,87 +185,67 @@ public class NoteFxPlayTests
         Assert.Less(orders["JudgeLine"], orders["LongNote/Body"], "판정선 < 몸통");
         Assert.Less(orders["LongNote/CenterLine"], orders["LongNote/Head"], "가운데 선 < 머리");
         Assert.AreEqual(GameConstants.InGameSort.HitFx, orders["HitFx(SortingGroup)"]);
+        Assert.AreEqual(GameConstants.InGameSort.KeyPlate, orders["KeyPlate"]);
+        Assert.AreEqual(GameConstants.InGameSort.KeyPlateDivider, orders["KeyPlateDivider_n"]);
         Assert.AreEqual(GameConstants.InGameSort.KeyCell, orders["KeyCell_n"]);
+        Assert.AreEqual(GameConstants.InGameSort.KeySlotShine, orders["Shine"]);
         Assert.AreEqual(GameConstants.InGameSort.KeyCellFrame, orders["Frame"]);
         Assert.AreEqual(GameConstants.InGameSort.KeyDiamond, orders["KeyDiamondLine_n"]);
         Assert.AreEqual(GameConstants.InGameSort.KeyDiamond, orders["KeyDiamond_n"]);
-        Assert.IsFalse(orders.ContainsKey("KeyLabelPlate_n"), "글자 뒤 판 없음 (11/20 수정)");
+        Assert.AreEqual(GameConstants.InGameSort.KeyDiamond, orders["LabelPlate"], "글자판은 마름모와 같은 순서 (겹치지 않음)");
         Assert.AreEqual(GameConstants.InGameSort.KeyLabel, orders["KeyLabel"]);
         Assert.Greater(orders["HitFx(SortingGroup)"], orders["Note/Shine"], "이펙트는 노트 위");
-        Assert.Less(orders["HitFx(SortingGroup)"], orders["KeyCell_n"], "이펙트는 키 칸 아래");
+        Assert.Less(orders["HitFx(SortingGroup)"], orders["KeyPlate"], "이펙트는 키 칸 받침 아래");
         foreach (KeyValuePair<string, int> pair in orders) log.Append(pair.Key).Append('=').Append(pair.Value).Append(", ");
         Debug.Log("[NoteFxPlayTest] 정렬 순서: " + log);
         log.Clear();
 
-        // ── 시작 키 글자 안내 (메트로놈): 글자 → 마름모, 같이 보이는 프레임 0 ──
+        // ── 키 칸 K4 (12/3): 마름모는 처음부터 보이고 키 이름도 늘 보인다 (시작 키 글자 안내 없음) ──
         float px = gear.UnitsPerReferencePx;
-        TimingMap songTiming = TimingMap.FromChart(Get<ChartData>(scene, "chart"), Get<SongData>(scene, "song").OffsetMs);
-        double[] sampleBeats = { -4, -2, -1, -0.75, -0.5, -0.25, 0, 1 };
-        StringBuilder hintLog = new StringBuilder();
-        int overlapFrames = 0, frames = 0, next = 0;
-        string beforeShow = $"판 시작 곡 시간 {SongTime:0.000}초 (−4박 {songTiming.BeatToSeconds(-4):0.000}초): {gear.KeyHint}";
-        bool pressChecked = false;
-        while (next < sampleBeats.Length)
-        {
-            double now = SongTime;
-            KeyHintAlpha hint = gear.KeyHint;
-            frames++;
-            if (hint.IsOverlapping) overlapFrames++;
-            // 레인 · 마름모 실제 렌더러도 같이 본다
-            if (hint.Label > 0f && (gear.GetKeyDiamond(0).enabled || gear.GetKeyDiamondLine(0).enabled)) overlapFrames++;
-            if (now >= songTiming.BeatToSeconds(sampleBeats[next]))
-            {
-                KeyHintAlpha expected = KeyLabelHintRules.WithCountIn(now, KeyLabelHintRules.BeatTimes.From(songTiming));
-                Assert.AreEqual(expected.Label, hint.Label, 0.12f, sampleBeats[next] + "박 글자");
-                Assert.AreEqual(expected.Diamond, hint.Diamond, 0.12f, sampleBeats[next] + "박 마름모");
-                hintLog.Append($"{sampleBeats[next]:+0.##;-0.##;0}박 {hint} / ");
-                next++;
-            }
-            // 글자 구간에 키를 누르면: 칸 채움은 켜지고 흰 마름모는 보이지 않는다
-            if (!pressChecked && hint.Label >= 1f && now >= songTiming.BeatToSeconds(-2))
-            {
-                pressChecked = true;
-                gear.SetPressed(0, true);
-                AssertColor(theme.keyCellPressed, gear.GetKeyCellColor(0), "글자 구간 누름: 칸 채움 #3E9BE0");
-                SpriteRenderer white = gear.GetKeyDiamond(0);
-                Assert.IsFalse(white.enabled, "글자 구간 누름: 흰 마름모 숨김");
-                Assert.AreEqual(0f, white.color.a, 1e-5f, "흰 마름모 알파 0");
-                hintLog.Append($"[글자 구간 누름: 칸 {Hex(gear.GetKeyCellColor(0))}, 흰 마름모 알파 {white.color.a:0.00} 켜짐 {white.enabled}] / ");
-                gear.SetPressed(0, false);
-            }
-            yield return null;
-        }
-        Assert.AreEqual(0, overlapFrames, "글자 · 마름모가 같이 보인 프레임 0");
-        Assert.IsTrue(pressChecked);
-        Assert.AreEqual(GearView.KeyLabelFontSize(px), gear.GetKeyLabel(0).fontSize, 1e-4f, "글자 34px");
-        Assert.IsFalse(gear.GetKeyLabel(0).enabled, "0박 뒤 글자 끔");
-        Debug.Log($"[NoteFxPlayTest] F1 키 글자 안내(메트로놈): {beforeShow} | {hintLog}프레임 {frames}개 중 겹침 {overlapFrames}");
-
-        // ── 키 칸 마름모 (안내가 끝난 뒤 평소 · 누름) ──
+        string[] bindingLabels = Get<InGameInput>(scene, "input").GetLaneKeyLabels();
+        StringBuilder keyLog = new StringBuilder();
         for (int lane = 0; lane < GameConstants.Editor.LaneCount; lane++)
         {
             SpriteRenderer line = gear.GetKeyDiamondLine(lane);
             SpriteRenderer dot = gear.GetKeyDiamond(lane);
+            TMPro.TMP_Text label = gear.GetKeyLabel(lane);
             Assert.AreEqual("Key_DiamondLine", line.sprite.name);
             Assert.AreEqual("Key_Diamond", dot.sprite.name);
             AssertColor(theme.NoteColor(lane), line.color, lane + " 마름모 테두리 라인 색");
             AssertColor(theme.NoteColor(lane), dot.color, lane + " 가운데 점 라인 색");
-            Assert.IsTrue(line.enabled && dot.enabled);
+            Assert.IsTrue(line.enabled && dot.enabled, lane + " 마름모는 판 시작부터 보인다");
             float lineHalf = line.bounds.extents.y / px * 32f / 38f; // 이미지 76px 중 반대각 32px
             Assert.AreEqual(16f, lineHalf, 0.2f, lane + " 반대각 16px");
             Assert.AreEqual(6f, dot.bounds.extents.y / px * 32f / 38f, 0.2f, lane + " 가운데 점 반대각 6px");
             float centerYPx = (gear.ScreenTopY - (line.bounds.center.y - gear.transform.position.y)) / px;
-            Assert.AreEqual(1020f, centerYPx, 0.5f, lane + " y 1020");
+            Assert.AreEqual(GameConstants.Play.KeyDiamondCenterYPx, centerYPx, 0.5f, lane + " 마름모 y 1004");
             Assert.AreEqual(gear.GetLaneX(lane), line.bounds.center.x - gear.transform.position.x, 1e-3f, lane + " 라인 가운데");
+            Assert.IsTrue(label.enabled, lane + " 키 이름 늘 보임");
+            Assert.AreEqual(bindingLabels[lane], label.text, lane + " 키 이름 = 입력 바인딩");
+            Assert.AreEqual(GearView.KeyLabelFontSize(px), label.fontSize, 1e-4f, lane + " 키 이름 18px");
+            float labelYPx = (gear.ScreenTopY - (label.transform.position.y - gear.transform.position.y)) / px;
+            Assert.AreEqual(GameConstants.Play.KeyLabelCenterYPx, labelYPx, 0.5f, lane + " 키 이름 y 1048");
+            AssertColor(theme.keyLabel, label.color, lane + " 평소 키 이름 흰색");
 
             gear.SetPressed(lane, true);
             Assert.IsFalse(line.enabled, "누르면 테두리를 끄고");
             AssertColor(Color.white, dot.color, lane + " 누름 흰색");
             Assert.AreEqual(16f, dot.bounds.extents.y / px * 32f / 38f, 0.2f, lane + " 누름 반대각 16px");
-            AssertColor(theme.keyCellPressed, gear.GetKeyCellColor(lane), lane + " 칸 채움 #3E9BE0");
+            AssertColor(theme.NoteColor(lane), gear.GetKeyCellColor(lane), lane + " 칸 = 라인 색");
+            AssertColor(theme.NoteColor(lane), label.color, lane + " 누름 키 이름 라인 색");
+            Assert.IsTrue(gear.GetKeySlotShine(lane).enabled, lane + " 누름 흰 그라데이션");
+            AssertColor(Color.white, gear.GetKeyCellFrame(lane).color, lane + " 누름 테두리 흰색");
+            AssertColor(GearView.LaneGlowColor(theme, lane), gear.GetLaneGlow(lane).color, lane + " 라인 빛 = 라인 색");
+            keyLog.Append($"\n| {lane} {label.text} | 누름 | 칸 {Hex(gear.GetKeyCellColor(lane))} + 그라데이션 {gear.GetKeySlotShine(lane).enabled} | 테두리 {Hex(gear.GetKeyCellFrame(lane).color)} | 마름모 {Hex(dot.color)} 테두리선 {line.enabled} | 글자 {Hex(label.color)} | 빛 {Hex(gear.GetLaneGlow(lane).color)} |");
             gear.SetPressed(lane, false);
             Assert.IsTrue(line.enabled);
+            AssertColor(theme.keyCell, gear.GetKeyCellColor(lane), lane + " 놓으면 칸 평소 색");
+            Assert.IsFalse(gear.GetKeySlotShine(lane).enabled, lane + " 놓으면 그라데이션 끔");
+            AssertColor(theme.keyLabel, label.color, lane + " 놓으면 키 이름 흰색");
+            keyLog.Append($"\n| {lane} {label.text} | 놓음 | 칸 {Hex(gear.GetKeyCellColor(lane))} + 그라데이션 {gear.GetKeySlotShine(lane).enabled} | 테두리 {Hex(gear.GetKeyCellFrame(lane).color)} | 마름모 {Hex(dot.color)} 테두리선 {line.enabled} | 글자 {Hex(label.color)} | 빛 {Hex(gear.GetLaneGlow(lane).color)} |");
         }
+        Debug.Log("[NoteFxPlayTest] F1 키 칸 누름 · 놓음 색" + keyLog);
+        Debug.Log($"[NoteFxPlayTest] F1 키 칸: 키 이름 {string.Join(" ", bindingLabels)} (바인딩과 같음), 마름모 y {GameConstants.Play.KeyDiamondCenterYPx}, 키 이름 y {GameConstants.Play.KeyLabelCenterYPx}");
 
         // ── 노트 색 · 광택 (화면에 있는 숏노트 4개) ──
         yield return WaitSongTime(timing.BeatToSeconds(1.2));
@@ -492,89 +470,5 @@ public class NoteFxPlayTests
         Debug.Log($"[NoteFxPlayTest] F3 롱노트 상태별 (판정선 {judgeLinePx:0.0}px)\n{table}" +
                   $"3박 롱노트 유지 틱 {ticks}, 라인 1 이펙트 {fxTotal}번 (틱 + 머리 + 꼬리 = {ticks + 2}), 틱 이펙트 위치 x+{fxX:0.0} y {fxY:0.0}");
         Assert.AreEqual(ticks + 2, fxTotal, "틱 + 머리 + 꼬리");
-    }
-
-    /// <summary>F2: 8박부터(메트로놈 없음) 키 글자 1.5초 → 일시정지·이어 하기 뒤 0 → F5 다시 하기 0</summary>
-    [UnityTest]
-    public IEnumerator F2_MidStart_KeyHint_ResumeAndRetryHidden()
-    {
-        yield return StartPlay(Chart(Short(16f, 0), Short(24f, 1)), 8f);
-        GearView gear = scene.Gear;
-        Assert.IsFalse(scene.UsesCountIn, "중간 시작은 메트로놈 없음");
-        Assert.IsFalse(scene.IsRetryEntry);
-
-        yield return null; // 첫 Update에서 시작 시각을 잡는다
-        double start = Get<double>(scene, "keyHintStartSongTime");
-        double[] samples = { 0, 0.5, 1.0, 1.125, 1.25, 1.375, 1.5, 2.0 };
-        StringBuilder midLog = new StringBuilder();
-        int midOverlap = 0, midFrames = 0, si = 0;
-        while (si < samples.Length)
-        {
-            double elapsed = SongTime - start;
-            KeyHintAlpha hint = gear.KeyHint;
-            midFrames++;
-            if (hint.IsOverlapping || (hint.Label > 0f && gear.GetKeyDiamondLine(0).enabled)) midOverlap++;
-            if (elapsed >= samples[si])
-            {
-                KeyHintAlpha expected = KeyLabelHintRules.WithoutCountIn(elapsed);
-                Assert.AreEqual(expected.Label, hint.Label, 0.12f, samples[si] + "초 글자");
-                Assert.AreEqual(expected.Diamond, hint.Diamond, 0.12f, samples[si] + "초 마름모");
-                midLog.Append($"{samples[si]:0.###}초({elapsed:0.000}) {hint} / ");
-                si++;
-            }
-            yield return null;
-        }
-        Assert.AreEqual(0, midOverlap, "중간 시작: 겹친 프레임 0");
-        Assert.AreEqual(KeyHintAlpha.DiamondOnly.Diamond, gear.KeyHint.Diamond, "1.5초 뒤 마름모만");
-
-        // 일시정지 → 이어 하기: 판 시작이 아니므로 다시 보이지 않는다
-        MethodInfo pause = typeof(InGameScene).GetMethod("RequestPause", Private);
-        MethodInfo resume = typeof(InGameScene).GetMethod("OnClickResume", Private);
-        pause.Invoke(scene, new object[] { "테스트" });
-        yield return null;
-        resume.Invoke(scene, null);
-        float deadline = Time.realtimeSinceStartup + 6f;
-        float maxAfterResume = 0f;
-        float minDiamondAfterResume = 1f;
-        while (Get<bool>(scene, "isPaused"))
-        {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "이어 하기 대기 시간 초과");
-            maxAfterResume = Mathf.Max(maxAfterResume, gear.KeyHint.Label);
-            minDiamondAfterResume = Mathf.Min(minDiamondAfterResume, gear.KeyHint.Diamond);
-            yield return null;
-        }
-        double resumed = SongTime;
-        KeyHintAlpha resumeStart = gear.KeyHint;
-        while (SongTime < resumed + 1.0)
-        {
-            maxAfterResume = Mathf.Max(maxAfterResume, gear.KeyHint.Label);
-            minDiamondAfterResume = Mathf.Min(minDiamondAfterResume, gear.KeyHint.Diamond);
-            yield return null;
-        }
-        KeyHintAlpha resume1s = gear.KeyHint;
-        Assert.AreEqual(0f, maxAfterResume, "이어 하기 뒤 글자 0");
-        Assert.AreEqual(1f, minDiamondAfterResume, "이어 하기 뒤 마름모 1");
-
-        // F5 다시 하기
-        Assert.IsTrue(scene.TestPressRestartKey(), "F5 받음");
-        yield return WaitPlaying(TestSpeed.Deadline(20f));
-        Assert.IsTrue(scene.IsRetryEntry, "다시 하기 진입 데이터");
-        double retryStart = SongTime;
-        KeyHintAlpha retryStartHint = scene.Gear.KeyHint;
-        float maxRetry = 0f;
-        int retryOverlap = 0;
-        while (SongTime < retryStart + 1.6)
-        {
-            maxRetry = Mathf.Max(maxRetry, scene.Gear.KeyHint.Label);
-            if (scene.Gear.KeyHint.IsOverlapping) retryOverlap++;
-            yield return null;
-        }
-        KeyHintAlpha retryEnd = scene.Gear.KeyHint;
-        Assert.AreEqual(1f, maxRetry, 1e-3f, "F5 다시 하기도 키 글자 안내");
-        Assert.AreEqual(0, retryOverlap, "F5 다시 하기 겹침 없음");
-        Assert.AreEqual(0f, retryEnd.Label, "1.6초 뒤 글자 0");
-        Assert.AreEqual(1f, retryEnd.Diamond, "1.6초 뒤 마름모 1");
-        Debug.Log($"[NoteFxPlayTest] F2 키 글자 안내(중간 시작): {midLog}프레임 {midFrames}개 중 겹침 {midOverlap} | 이어 하기 직후 {resumeStart} · 1초 뒤 {resume1s} | " +
-                  $"F5 다시 하기 직후 {retryStartHint} · 1.6초 동안 글자 최대 {maxRetry:0.00} · 겹침 {retryOverlap} · 끝 {retryEnd}");
     }
 }

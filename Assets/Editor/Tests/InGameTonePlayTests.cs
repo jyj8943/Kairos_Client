@@ -176,7 +176,7 @@ public class InGameTonePlayTests
         Debug.Log($"[InGameToneTest] T2: {badgeLog} → 재시작 뒤 같은 배경 {firstResult.name}");
     }
 
-    /// <summary>T3: 라인 키 A를 누르면 키 칸이 #3E9BE0, 떼면 평소 색</summary>
+    /// <summary>T3: 라인 키 A를 누르면 키 칸이 라인 색(바깥 라인 라벤더, 12/3 K4), 떼면 평소 색</summary>
     [UnityTest]
     public IEnumerator T3_KeyPress_KeyCellAccentThenNormal()
     {
@@ -194,7 +194,7 @@ public class InGameTonePlayTests
         InputSystem.Update();
         yield return null;
         Assert.IsTrue(gear.IsKeyCellPressed(0), "A → 라인 0 눌림");
-        AssertHex("3E9BE0", gear.GetKeyCellColor(0), "누를 때 키 칸 = #3E9BE0");
+        Assert.AreEqual(UITheme.Current.NoteColor(0), gear.GetKeyCellColor(0), "누를 때 키 칸 = 라인 색");
         Color pressed = gear.GetKeyCellColor(0);
 
         InputSystem.QueueStateEvent(keyboard, new KeyboardState());
@@ -206,7 +206,7 @@ public class InGameTonePlayTests
         Debug.Log($"[InGameToneTest] T3: 평소 #{ColorUtility.ToHtmlStringRGBA(normal)} → 누름 #{ColorUtility.ToHtmlStringRGBA(pressed)} → 뗌 #{ColorUtility.ToHtmlStringRGBA(gear.GetKeyCellColor(0))}");
     }
 
-    /// <summary>T4: 판정선 = JudgeLine 이미지 그대로 (흰색, Sliced), 폭 = 기어 폭, 두께 24px, 세로 중심 y 900</summary>
+    /// <summary>T4: 판정선 = JudgeLine 이미지 그대로 (흰색, Sliced), 폭 = 기어 폭, 두께 18px (12/3), 세로 중심 y 900</summary>
     [UnityTest]
     public IEnumerator T4_JudgeLineImage_WhiteSlicedGearWidth_CenterUnchanged()
     {
@@ -228,7 +228,7 @@ public class InGameTonePlayTests
         Assert.AreEqual(GameConstants.InGameSort.JudgeLine, line.sortingOrder);
         Assert.Less(line.sortingOrder, GameConstants.InGameSort.NoteGlow);
         Assert.Less(GameConstants.InGameSort.NoteShine, GameConstants.InGameSort.HitFx, "판정 이펙트는 노트 위");
-        Assert.Less(GameConstants.InGameSort.HitFx, GameConstants.InGameSort.KeyCell, "키 칸(10)·테두리(11)는 판정 이펙트 위 (11/20, 7·8에서 올림)");
+        Assert.Less(GameConstants.InGameSort.HitFx, GameConstants.InGameSort.KeyPlate, "키 칸 받침 · 칸 · 테두리는 판정 이펙트 위");
 
         // 세로 중심 = 화면 위에서 900px (이전 JudgeLineY 그대로), 렌더러 중심도 같은 높이
         float expectedY = gear.ScreenTopY - 900f * px;
@@ -238,6 +238,28 @@ public class InGameTonePlayTests
         float topPx = (gear.ScreenTopY - (line.bounds.max.y - gear.transform.position.y)) / px;
         float bottomPx = (gear.ScreenTopY - (line.bounds.min.y - gear.transform.position.y)) / px;
         float keyTopPx = (gear.ScreenTopY - gear.KeyCellTopY) / px;
+
+        // 12/3: 양옆 테두리는 라인 바깥 끝에 딱 붙는다 (±2.009259), 테두리 안쪽 끝 = 판정선 끝 (빈 칸 없음)
+        float edge = gear.LaneWidth * GameConstants.Editor.LaneCount * 0.5f;
+        SpriteRenderer left = gear.GetBorder(0), right = gear.GetBorder(1);
+        Assert.AreEqual(-2.009259f, left.transform.localPosition.x, 1e-5f, "왼쪽 테두리 x");
+        Assert.AreEqual(2.009259f, right.transform.localPosition.x, 1e-5f, "오른쪽 테두리 x");
+        Assert.AreEqual(2f, left.bounds.size.x / px, 1e-3f, "테두리 폭 2px");
+        Assert.AreEqual(line.bounds.max.x, right.bounds.min.x, 1e-5f, "판정선 오른쪽 끝 = 오른쪽 테두리 안쪽 끝");
+        Assert.AreEqual(line.bounds.min.x, left.bounds.max.x, 1e-5f, "판정선 왼쪽 끝 = 왼쪽 테두리 안쪽 끝");
+        SpriteRenderer frameL = gear.GetSideFrame(0), frameR = gear.GetSideFrame(1);
+        Assert.AreEqual("Gear_SideFrame", frameL.sprite.name);
+        Assert.IsFalse(frameL.flipX); Assert.IsTrue(frameR.flipX, "오른쪽 틀 flipX");
+        Assert.AreEqual(18f, frameL.bounds.size.x / px, 1e-3f, "틀 폭 18px");
+        Assert.AreEqual(1080f, frameL.bounds.size.y / px, 1e-2f, "틀 높이 = 화면 높이");
+        Assert.AreEqual(left.bounds.min.x, frameL.bounds.max.x, 1e-5f, "왼쪽 틀은 테두리 바깥에 붙는다");
+        SpriteRenderer diamondL = gear.GetJudgeDiamond(0), diamondR = gear.GetJudgeDiamond(1);
+        Assert.AreEqual(-(2.009259f + 10f * px), diamondL.transform.localPosition.x, 1e-4f, "왼쪽 마름모 x = 테두리 − 10px");
+        Assert.AreEqual(2.009259f + 10f * px, diamondR.transform.localPosition.x, 1e-4f, "오른쪽 마름모 x = 테두리 + 10px");
+        Assert.AreEqual(gear.JudgeLineY, diamondL.transform.localPosition.y, 1e-5f, "마름모 = 판정선 높이");
+        Debug.Log($"[InGameToneTest] T4: 테두리 x {left.transform.localPosition.x:0.000000} / {right.transform.localPosition.x:0.000000} (폭 {left.bounds.size.x / px:0.00}px), " +
+                  $"판정선 x {line.bounds.min.x:0.000000}~{line.bounds.max.x:0.000000} (라인 끝 ±{edge:0.000000}), 틀 폭 {frameL.bounds.size.x / px:0.0}px, " +
+                  $"마름모 x ±{diamondR.transform.localPosition.x:0.0000} 반대각 {diamondR.bounds.extents.y / px * 32f / 40f:0.0}px, JudgeLineY {gear.JudgeLineY:0.0000}");
         Debug.Log($"[InGameToneTest] T4: 판정선 y {topPx:0.0}~{bottomPx:0.0}px (두께 {line.size.y / px:0.0}px = {line.size.y:0.####}유닛), 폭 {line.size.x:0.###}유닛, 키 칸 위 끝 {keyTopPx:0.0}px");
     }
 }

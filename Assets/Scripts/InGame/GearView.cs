@@ -3,17 +3,19 @@ using UnityEngine;
 
 /// <summary>
 /// 4라인 기어 표시 (SpriteRenderer 월드 오브젝트). InGameScene.unity의 "Gear"에 붙이고, InGameScene이 Init()을 호출한다.
+/// 기획서 3-4 「인게임 리디자인 (12/3)」: G1 남보라 기어 + F1 양옆 틀 + K4 키 칸.
 /// - 라인 위치·판정선 높이·화면 위아래 끝(월드 y)을 노트 표시에 알려준다.
-/// - 키를 누르는 동안 그 라인을 빛나게 하고, 아래 키 칸을 포인트색으로 채운다.
-/// - 키 칸 가운데(y 1020)에는 라인 색 마름모(11/20): 평소 Key_DiamondLine(반대각 16, 선 3) + 가운데 Key_Diamond 0.375배, 누를 때 Key_Diamond(반대각 16) 흰색 채움.
-///   키 칸 글자(keyLabels)는 평소에 끄고, 판 시작 때만 보여 준다 (SetKeyHint, 규칙은 KeyLabelHintRules, 11/20 수정).
-///   글자가 보이는 동안은 마름모(테두리 · 가운데 점 · 누를 때 흰 채움)를 숨기고, 글자가 사라진 뒤 마름모가 나타난다 (둘이 같이 보이지 않아 뒤 판은 없다).
-///   스프라이트는 Resources/Images/InGame/KeyCell/에서 Init 때 읽는다. 그리는 순서는 GameConstants.InGameSort.
-/// - 키 칸(KeyCells)은 화면 아래 끝에 붙인다. 크기·위치는 Init에서 카메라 높이로 계산한다 (1080 화면 기준 px → 월드, 해상도가 바뀌어도 같은 비율).
-///   노트보다 위에 그려(sortingOrder) 놓친 노트가 판정선 아래를 지나 키 칸 뒤로 사라진다.
-/// - 색은 모두 UITheme 인게임 묶음에서 Init 때 읽어 칠한다 (기획서 3-4 「인게임 톤 개편 (11/18)」, 어두운 기어). 씬에 색을 직렬화하지 않는다.
+/// - 바탕 #1E1A2C 98%, 라인 구분선 · 마디선 라벤더. 양옆 테두리(흰 2px)는 라인 바깥 끝에 딱 붙이고(GearLayoutRules.BorderCenterX = ±2.009259),
+///   안쪽 14px에 라벤더 빛 번짐(LaneGlowGradient를 옆으로 눕힘)을 깐다. 테두리 바깥에는 양옆 틀(Gear_SideFrame, 폭 18, 화면 높이 전체, 오른쪽 flipX)을 둔다.
 /// - 판정선은 이미지(Resources/Images/InGame/JudgeLine, 분홍 → 보라)를 그대로 보여 준다: 색은 흰색(덧칠 없음), Draw Mode Sliced(좌우 9-slice),
-///   크기 = 기어 폭 × 두께(GameConstants.Play.JudgeLineThicknessPx). 세로 중심(JudgeLineY)은 씬 위치 그대로라 노트가 닿는 높이는 바뀌지 않는다.
+///   크기 = 기어 폭 × 두께(GameConstants.Play.JudgeLineThicknessPx = 18). 세로 중심(JudgeLineY)은 씬 위치 그대로라 노트가 닿는 높이 · 판정 타이밍은 바뀌지 않는다.
+///   판정선 높이 양옆 틀 위에 마름모(Gear_JudgeDiamond, 반대각 16, 가운데 x = 테두리 ∓ 10)를 둔다.
+/// - 키 칸(K4, 화면 아래 120px): 받침 Key_Plate(테두리 −18 ~ +18, 키 칸 위 6px부터 화면 끝) + 라인 사이 칸막이 /
+///   라인마다 칸 Key_Slot(라인 양옆 6 · 위아래 8 띄움) + Key_SlotFrame / 가운데 마름모(y 1004) / 아래 글자판 Key_LabelPlate + 키 이름(y 1048, 늘 보임).
+///   누르면 칸 = 라인 색 + Key_SlotShine(흰 그라데이션), 테두리 흰색, 마름모 흰 채움, 키 이름 라인 색, 라인 빛 = 라인 색.
+///   노트보다 위에 그려(sortingOrder) 놓친 노트가 판정선 아래를 지나 키 칸 뒤로 사라진다.
+/// - 크기 · 위치는 Init에서 카메라 높이로 계산한다 (1080 화면 기준 px → 월드, 해상도가 바뀌어도 같은 비율). 그리는 순서는 GameConstants.InGameSort.
+/// - 스프라이트(Key_* · Gear_*)는 Resources에서 Init 때 읽는다. 색은 모두 UITheme 인게임 묶음에서 Init 때 읽어 칠한다 (씬에 색을 직렬화하지 않는다).
 /// </summary>
 public class GearView : MonoBehaviour
 {
@@ -29,18 +31,32 @@ public class GearView : MonoBehaviour
     [Header("기어 바탕·선 (색은 UITheme)")]
     [Tooltip("기어 바탕 (LaneBackground)")]
     [SerializeField] private SpriteRenderer laneBackground;
-    [Tooltip("양옆 테두리 (Border_Left, Border_Right)")]
+    [Tooltip("양옆 테두리 (Border_Left, Border_Right 순서, Square)")]
     [SerializeField] private SpriteRenderer[] borders;
+    [Tooltip("테두리 안쪽 빛 번짐 (Border_LeftGlow, Border_RightGlow 순서, LaneGlowGradient)")]
+    [SerializeField] private SpriteRenderer[] borderGlows;
     [Tooltip("라인 구분선 (LaneDivider_1 ~ 3)")]
     [SerializeField] private SpriteRenderer[] laneDividers;
+    [Tooltip("양옆 바깥 틀 (SideFrame_Left, SideFrame_Right 순서, Gear_SideFrame)")]
+    [SerializeField] private SpriteRenderer[] sideFrames;
+    [Tooltip("판정선 높이 마름모 (JudgeDiamond_Left, JudgeDiamond_Right 순서, Gear_JudgeDiamond)")]
+    [SerializeField] private SpriteRenderer[] judgeDiamonds;
 
-    [Header("키 칸 (KeyCells, 라인 순서)")]
-    [Tooltip("키 칸 배경 (KeyCell_0 ~ 3, Sliced). 노트·판정 이펙트보다 위에 그린다 (GameConstants.InGameSort.KeyCell)")]
+    [Header("키 칸 (KeyCells)")]
+    [Tooltip("받침 (KeyCells/KeyPlate, Key_Plate Sliced)")]
+    [SerializeField] private SpriteRenderer keyPlate;
+    [Tooltip("받침 위 라인 사이 칸막이 (KeyCells/KeyPlateDivider_1 ~ 3, Square)")]
+    [SerializeField] private SpriteRenderer[] keyPlateDividers;
+    [Tooltip("키 칸 (KeyCell_0 ~ 3, Key_Slot Sliced). 라인 순서")]
     [SerializeField] private SpriteRenderer[] keyCells;
-    [Tooltip("키 칸 테두리 (KeyCell_n/Frame, Sliced)")]
+    [Tooltip("누를 때 겹치는 흰 그라데이션 (KeyCell_n/Shine, Key_SlotShine Sliced)")]
+    [SerializeField] private SpriteRenderer[] keySlotShines;
+    [Tooltip("키 칸 테두리 (KeyCell_n/Frame, Key_SlotFrame Sliced)")]
     [SerializeField] private SpriteRenderer[] keyCellFrames;
-    [Tooltip("키 칸 글자 (KeyCell_n/Label, TextMeshPro). 평소에는 끄고 시작 키 글자 안내 때만 보인다")]
+    [Tooltip("키 이름 (KeyCell_n/Label, TextMeshPro). 늘 보인다")]
     [SerializeField] private TMP_Text[] keyLabels;
+    [Tooltip("키 이름 글자판 (KeyCell_n/LabelPlate, Key_LabelPlate Sliced)")]
+    [SerializeField] private SpriteRenderer[] keyLabelPlates;
     [Tooltip("키 칸 마름모 테두리 (KeyCell_n/KeyDiamondLine_n, Key_DiamondLine 스프라이트)")]
     [SerializeField] private SpriteRenderer[] keyDiamondLines;
     [Tooltip("키 칸 가운데 마름모 (KeyCell_n/KeyDiamond_n, Key_Diamond 스프라이트). 평소 0.375배 라인 색, 누를 때 1배 흰색")]
@@ -57,7 +73,7 @@ public class GearView : MonoBehaviour
     /// <summary>화면 아래 끝 (Gear 기준 로컬 y)</summary>
     public float ScreenBottomY { get; private set; }
 
-    /// <summary>키 칸 위 끝 (Gear 기준 로컬 y). 키 칸 아래 끝 = ScreenBottomY</summary>
+    /// <summary>키 칸 영역 위 끝 (Gear 기준 로컬 y). 키 칸 영역 아래 끝 = ScreenBottomY</summary>
     public float KeyCellTopY { get; private set; }
 
     /// <summary>1080 화면 기준 1px의 월드 길이 (카메라 높이 ÷ 1080)</summary>
@@ -66,16 +82,37 @@ public class GearView : MonoBehaviour
     /// <summary>판정선 그림 (확인용)</summary>
     public SpriteRenderer JudgeLineRenderer => judgeLine != null ? judgeLine.GetComponent<SpriteRenderer>() : null;
 
-    /// <summary>라인 키 칸의 지금 채움 색 (확인용, 없으면 투명)</summary>
-    public Color GetKeyCellColor(int lane) => keyCells != null && lane >= 0 && lane < keyCells.Length && keyCells[lane] != null ? keyCells[lane].color : Color.clear;
+    /// <summary>오른쪽 테두리 가운데 x (확인용, 왼쪽은 부호만 반대)</summary>
+    public float BorderCenterX => GearLayoutRules.BorderCenterX(laneWidth, GameConstants.Editor.LaneCount, GameConstants.Play.GearBorderWidthPx * UnitsPerReferencePx);
 
-    /// <summary>라인 키가 눌려 보이는지 (키 칸이 밝은지, 확인용)</summary>
+    /// <summary>양옆 테두리 (확인용: 0 왼쪽, 1 오른쪽)</summary>
+    public SpriteRenderer GetBorder(int side) => Pick(borders, side);
+
+    /// <summary>양옆 바깥 틀 (확인용: 0 왼쪽, 1 오른쪽)</summary>
+    public SpriteRenderer GetSideFrame(int side) => Pick(sideFrames, side);
+
+    /// <summary>판정선 높이 마름모 (확인용: 0 왼쪽, 1 오른쪽)</summary>
+    public SpriteRenderer GetJudgeDiamond(int side) => Pick(judgeDiamonds, side);
+
+    /// <summary>키 칸 받침 (확인용)</summary>
+    public SpriteRenderer KeyPlate => keyPlate;
+
+    /// <summary>라인 키 칸의 지금 채움 색 (확인용, 없으면 투명)</summary>
+    public Color GetKeyCellColor(int lane) => Pick(keyCells, lane) != null ? keyCells[lane].color : Color.clear;
+
+    /// <summary>라인 키 칸 테두리 (확인용)</summary>
+    public SpriteRenderer GetKeyCellFrame(int lane) => Pick(keyCellFrames, lane);
+
+    /// <summary>라인 키 칸 흰 그라데이션 (확인용)</summary>
+    public SpriteRenderer GetKeySlotShine(int lane) => Pick(keySlotShines, lane);
+
+    /// <summary>라인 빛 (확인용)</summary>
+    public SpriteRenderer GetLaneGlow(int lane) => Pick(laneGlows, lane);
+
+    /// <summary>라인 키가 눌려 보이는지 (확인용)</summary>
     public bool IsKeyCellPressed(int lane) => keyPressed != null && lane >= 0 && lane < keyPressed.Length && keyPressed[lane];
 
     private bool[] keyPressed;
-
-    /// <summary>지금 시작 키 글자 안내 알파 (글자 · 마름모, 확인용)</summary>
-    public KeyHintAlpha KeyHint { get; private set; } = KeyHintAlpha.DiamondOnly;
 
     /// <summary>키 칸 마름모 (확인용)</summary>
     public SpriteRenderer GetKeyDiamond(int lane) => Pick(keyDiamonds, lane);
@@ -83,13 +120,16 @@ public class GearView : MonoBehaviour
     /// <summary>키 칸 마름모 테두리 (확인용)</summary>
     public SpriteRenderer GetKeyDiamondLine(int lane) => Pick(keyDiamondLines, lane);
 
-    /// <summary>키 칸 글자 (확인용)</summary>
+    /// <summary>키 이름 (확인용)</summary>
     public TMP_Text GetKeyLabel(int lane) => keyLabels != null && lane >= 0 && lane < keyLabels.Length ? keyLabels[lane] : null;
 
-    private static SpriteRenderer Pick(SpriteRenderer[] renderers, int lane) => renderers != null && lane >= 0 && lane < renderers.Length ? renderers[lane] : null;
+    /// <summary>키 이름 글자판 (확인용)</summary>
+    public SpriteRenderer GetKeyLabelPlate(int lane) => Pick(keyLabelPlates, lane);
+
+    private static SpriteRenderer Pick(SpriteRenderer[] renderers, int index) => renderers != null && index >= 0 && index < renderers.Length ? renderers[index] : null;
 
     /// <summary>
-    /// 화면 끝을 계산하고 키 칸·판정선 크기를 맞춘 뒤, 기어·라인 빛에 UITheme 색을 입히고 라인 빛과 키 칸 눌림을 끈다.
+    /// 화면 끝을 계산하고 테두리 · 양옆 틀 · 판정선 · 키 칸을 배치한 뒤, UITheme 색을 입히고 라인 빛과 키 칸 눌림을 끈다.
     /// </summary>
     public void Init()
     {
@@ -99,54 +139,237 @@ public class GearView : MonoBehaviour
         float cameraY = viewCamera != null ? viewCamera.transform.position.y : 0f;
         ScreenTopY = cameraY + halfHeight - transform.position.y;
         ScreenBottomY = cameraY - halfHeight - transform.position.y;
-        LayoutKeyCells(halfHeight * 2f);
-        LayoutJudgeLine();
+        UnitsPerReferencePx = halfHeight * 2f / GameConstants.Play.KeyCellReferenceHeightPx;
+        KeyCellTopY = ScreenBottomY + GameConstants.Play.KeyCellHeightPx * UnitsPerReferencePx;
+        if (keyPressed == null || keyPressed.Length != GameConstants.Editor.LaneCount) keyPressed = new bool[GameConstants.Editor.LaneCount];
 
-        ApplyTheme(UITheme.Current);
+        LayoutEdges();
+        LayoutJudgeLine();
+        LayoutKeyPlate();
+        LayoutKeyCells();
         LayoutKeyMarks();
 
-        KeyHint = KeyHintAlpha.DiamondOnly;
+        ApplyTheme(UITheme.Current);
         for (int lane = 0; lane < GameConstants.Editor.LaneCount; lane++)
             SetPressed(lane, false);
-        SetKeyHint(KeyHintAlpha.DiamondOnly);
+    }
+
+    /// <summary>px(1080 기준)를 월드 길이로</summary>
+    private float Px(float px) => px * UnitsPerReferencePx;
+
+    /// <summary>
+    /// 양옆 테두리(흰 2px) · 안쪽 빛 번짐(14px) · 바깥 틀(Gear_SideFrame 18px) · 판정선 높이 마름모를 놓는다.
+    /// 테두리는 라인 바깥 끝에 딱 붙인다 (씬 값 대신 GearLayoutRules로 계산).
+    /// </summary>
+    private void LayoutEdges()
+    {
+        int lanes = GameConstants.Editor.LaneCount;
+        float borderWidth = Px(GameConstants.Play.GearBorderWidthPx);
+        float borderX = GearLayoutRules.BorderCenterX(laneWidth, lanes, borderWidth);
+        float edgeX = GearLayoutRules.LaneEdgeX(laneWidth, lanes);
+        float height = ScreenTopY - ScreenBottomY;
+        float centerY = (ScreenTopY + ScreenBottomY) * 0.5f;
+        Sprite sideFrame = LoadSprite(GameConstants.Play.GearSpriteFolder, GameConstants.Play.GearSideFrameSprite);
+        Sprite diamond = LoadSprite(GameConstants.Play.GearSpriteFolder, GameConstants.Play.GearJudgeDiamondSprite);
+        float frameX = GearLayoutRules.SideFrameCenterX(laneWidth, lanes, borderWidth, Px(GameConstants.Play.GearSideFrameWidthPx));
+        float diamondX = GearLayoutRules.JudgeDiamondCenterX(laneWidth, lanes, borderWidth, Px(GameConstants.Play.GearJudgeDiamondOffsetPx));
+
+        for (int side = 0; side < 2; side++)
+        {
+            float sign = side == 0 ? -1f : 1f;
+
+            SpriteRenderer border = Pick(borders, side);
+            if (border != null)
+            {
+                border.drawMode = SpriteDrawMode.Simple;
+                border.transform.localPosition = new Vector3(sign * borderX, centerY, 0f);
+                SetWorldSize(border, borderWidth, height);
+                border.sortingOrder = GameConstants.InGameSort.Lines;
+            }
+
+            // LaneGlowGradient는 pivot이 진한 아래 끝이다. 옆으로 눕혀(왼쪽 −90°, 오른쪽 +90°) 진한 끝을 테두리 안쪽 끝에 붙이고 안쪽으로 옅어지게 한다
+            SpriteRenderer glow = Pick(borderGlows, side);
+            if (glow != null && glow.sprite != null)
+            {
+                Vector2 native = glow.sprite.bounds.size;
+                glow.drawMode = SpriteDrawMode.Simple;
+                glow.transform.localPosition = new Vector3(sign * edgeX, centerY, 0f);
+                glow.transform.localRotation = Quaternion.Euler(0f, 0f, side == 0 ? -90f : 90f);
+                glow.transform.localScale = new Vector3(height / native.x, Px(GameConstants.Play.GearBorderGlowWidthPx) / native.y, 1f);
+                glow.sortingOrder = GameConstants.InGameSort.Lines;
+            }
+
+            SpriteRenderer frame = Pick(sideFrames, side);
+            if (frame != null)
+            {
+                frame.sprite = sideFrame;
+                frame.drawMode = SpriteDrawMode.Simple;
+                frame.flipX = side == 1;
+                frame.transform.localPosition = new Vector3(sign * frameX, centerY, 0f);
+                SetWorldSize(frame, Px(GameConstants.Play.GearSideFrameWidthPx), height);
+                frame.sortingOrder = GameConstants.InGameSort.Lines;
+            }
+
+            SpriteRenderer mark = Pick(judgeDiamonds, side);
+            if (mark != null)
+            {
+                mark.sprite = diamond;
+                mark.drawMode = SpriteDrawMode.Simple;
+                mark.transform.localPosition = new Vector3(sign * diamondX, JudgeLineY, 0f);
+                float scale = DiamondScale(diamond, GameConstants.Play.GearJudgeDiamondSourceHalfDiagonalPx, GameConstants.Play.GearJudgeDiamondHalfDiagonalPx);
+                mark.transform.localScale = new Vector3(scale, scale, 1f);
+                mark.sortingOrder = GameConstants.InGameSort.JudgeLine;
+            }
+        }
+    }
+
+    /// <summary>Simple 스프라이트를 월드 크기(폭 × 높이)로 늘린다 (회전 없음)</summary>
+    private static void SetWorldSize(SpriteRenderer renderer, float width, float height)
+    {
+        if (renderer.sprite == null) return;
+        Vector2 native = renderer.sprite.bounds.size;
+        renderer.transform.localRotation = Quaternion.identity;
+        renderer.transform.localScale = new Vector3(width / native.x, height / native.y, 1f);
     }
 
     /// <summary>
-    /// 키 칸 마름모 · 키 글자를 키 칸 가운데(y 1020)에 놓고 스프라이트 · 크기 · 그리는 순서를 정한다.
-    /// 크기는 표시 px(반대각 16)를 원본 px와 PPU로 나눈 배율로 맞춘다.
+    /// 판정선을 기어 폭 × 두께(JudgeLineThicknessPx = 18, 1080 기준 px)로 맞춘다. 위치(세로 중심)는 그대로 둔다.
+    /// 이미지를 그대로 보여 주므로 색은 흰색, 크기는 scale이 아니라 Sliced size로 정한다 (좌우 끝 모양 유지).
+    /// </summary>
+    private void LayoutJudgeLine()
+    {
+        SpriteRenderer line = JudgeLineRenderer;
+        if (line == null) return;
+
+        line.transform.localScale = Vector3.one;
+        line.drawMode = SpriteDrawMode.Sliced;
+        line.color = Color.white;
+        line.size = GearLayoutRules.JudgeLineSize(laneWidth, GameConstants.Editor.LaneCount, GameConstants.Play.JudgeLineThicknessPx, UnitsPerReferencePx);
+    }
+
+    /// <summary>
+    /// 받침 Key_Plate: 테두리 가운데 −18 ~ +18 (양옆 틀과 이어짐), 키 칸 위 6px부터 화면 아래 끝까지. 라인 사이 칸막이도 같은 높이.
+    /// </summary>
+    private void LayoutKeyPlate()
+    {
+        int lanes = GameConstants.Editor.LaneCount;
+        float slotTop = KeyCellTopY - Px(GameConstants.Play.KeyCellVerticalPaddingPx);
+        float top = slotTop + Px(GameConstants.Play.KeyPlateTopAbovePx);
+        float height = top - ScreenBottomY;
+        float centerY = ScreenBottomY + height * 0.5f;
+
+        if (keyPlate != null)
+        {
+            keyPlate.sprite = LoadSprite(GameConstants.Play.KeyCellSpriteFolder, "Key_Plate");
+            keyPlate.drawMode = SpriteDrawMode.Sliced;
+            keyPlate.transform.localPosition = new Vector3(0f, centerY, 0f);
+            keyPlate.transform.localScale = Vector3.one;
+            keyPlate.size = new Vector2(GearLayoutRules.KeyPlateWidth(laneWidth, lanes, Px(GameConstants.Play.GearBorderWidthPx), Px(GameConstants.Play.KeyPlateOverhangPx)), height);
+            keyPlate.sortingOrder = GameConstants.InGameSort.KeyPlate;
+        }
+
+        if (keyPlateDividers == null) return;
+        for (int i = 0; i < keyPlateDividers.Length; i++)
+        {
+            SpriteRenderer divider = keyPlateDividers[i];
+            if (divider == null) continue;
+            // 칸막이 i는 라인 i와 i+1 사이
+            float x = (GetLaneX(i) + GetLaneX(i + 1)) * 0.5f;
+            divider.drawMode = SpriteDrawMode.Simple;
+            divider.transform.localPosition = new Vector3(x, centerY, 0f);
+            SetWorldSize(divider, Px(GameConstants.Play.KeyPlateDividerWidthPx), height);
+            divider.sortingOrder = GameConstants.InGameSort.KeyPlateDivider;
+        }
+    }
+
+    /// <summary>
+    /// 키 칸 Key_Slot · Key_SlotShine · Key_SlotFrame: 키 칸 영역(화면 아래 120px)에서 라인 양옆 6px · 위아래 8px 띄운 크기.
+    /// </summary>
+    private void LayoutKeyCells()
+    {
+        if (keyCells == null) return;
+        Sprite slot = LoadSprite(GameConstants.Play.KeyCellSpriteFolder, "Key_Slot");
+        Sprite shine = LoadSprite(GameConstants.Play.KeyCellSpriteFolder, "Key_SlotShine");
+        Sprite frame = LoadSprite(GameConstants.Play.KeyCellSpriteFolder, "Key_SlotFrame");
+        float areaHeight = Px(GameConstants.Play.KeyCellHeightPx);
+        Vector2 size = new Vector2(laneWidth - Px(GameConstants.Play.KeyCellSidePaddingPx) * 2f, areaHeight - Px(GameConstants.Play.KeyCellVerticalPaddingPx) * 2f);
+
+        for (int lane = 0; lane < keyCells.Length; lane++)
+        {
+            SpriteRenderer cell = keyCells[lane];
+            if (cell == null) continue;
+            cell.transform.localPosition = new Vector3(GetLaneX(lane), ScreenBottomY + areaHeight * 0.5f, 0f);
+            SetSliced(cell, slot, size, GameConstants.InGameSort.KeyCell);
+            SetSliced(Pick(keySlotShines, lane), shine, size, GameConstants.InGameSort.KeySlotShine);
+            SetSliced(Pick(keyCellFrames, lane), frame, size, GameConstants.InGameSort.KeyCellFrame);
+        }
+    }
+
+    /// <summary>Sliced 스프라이트를 넣고 크기·순서를 정한다 (키 칸 가운데에 겹친다)</summary>
+    private static void SetSliced(SpriteRenderer renderer, Sprite sprite, Vector2 size, int sortingOrder)
+    {
+        if (renderer == null) return;
+        renderer.sprite = sprite;
+        renderer.drawMode = SpriteDrawMode.Sliced;
+        renderer.transform.localScale = Vector3.one;
+        renderer.size = size;
+        renderer.sortingOrder = sortingOrder;
+    }
+
+    /// <summary>
+    /// 키 칸 마름모(y 1004) · 키 이름 글자판과 키 이름(y 1048)을 놓고 스프라이트 · 크기 · 그리는 순서를 정한다.
+    /// 마름모 크기는 표시 px(반대각 16)를 원본 px와 PPU로 나눈 배율로 맞춘다.
     /// </summary>
     private void LayoutKeyMarks()
     {
-        Sprite diamondLine = LoadKeyCellSprite("Key_DiamondLine");
-        Sprite diamond = LoadKeyCellSprite("Key_Diamond");
-        float centerY = ScreenTopY - GameConstants.Play.KeyDiamondCenterYPx * UnitsPerReferencePx;
+        Sprite diamondLine = LoadSprite(GameConstants.Play.KeyCellSpriteFolder, "Key_DiamondLine");
+        Sprite diamond = LoadSprite(GameConstants.Play.KeyCellSpriteFolder, "Key_Diamond");
+        Sprite labelPlate = LoadSprite(GameConstants.Play.KeyCellSpriteFolder, "Key_LabelPlate");
+        float diamondY = ScreenTopY - Px(GameConstants.Play.KeyDiamondCenterYPx);
+        float labelY = ScreenTopY - Px(GameConstants.Play.KeyLabelCenterYPx);
         float fontSize = KeyLabelFontSize(UnitsPerReferencePx);
+        Vector2 plateSize = new Vector2(Px(GameConstants.Play.KeyLabelPlateWidthPx), Px(GameConstants.Play.KeyLabelPlateHeightPx));
 
         for (int lane = 0; lane < GameConstants.Editor.LaneCount; lane++)
         {
-            Vector3 center = new Vector3(GetLaneX(lane), centerY, 0f);
+            Vector3 center = new Vector3(GetLaneX(lane), diamondY, 0f);
             Place(Pick(keyDiamondLines, lane), diamondLine, center, KeyDiamondScale(diamondLine, 1f), GameConstants.InGameSort.KeyDiamond);
             Place(Pick(keyDiamonds, lane), diamond, center, KeyDiamondScale(diamond, GameConstants.Play.KeyDiamondDotScale), GameConstants.InGameSort.KeyDiamond);
 
+            Vector3 labelCenter = new Vector3(GetLaneX(lane), labelY, 0f);
+            SpriteRenderer plate = Pick(keyLabelPlates, lane);
+            if (plate != null)
+            {
+                plate.transform.position = transform.TransformPoint(labelCenter);
+                SetSliced(plate, labelPlate, plateSize, GameConstants.InGameSort.KeyDiamond);
+            }
+
             TMP_Text label = GetKeyLabel(lane);
             if (label == null) continue;
-            label.transform.position = transform.TransformPoint(center);
+            label.transform.position = transform.TransformPoint(labelCenter);
             label.fontSize = fontSize;
             label.alignment = TextAlignmentOptions.Center;
+            label.enabled = true;
             Renderer labelRenderer = label.GetComponent<Renderer>();
             if (labelRenderer != null) labelRenderer.sortingOrder = GameConstants.InGameSort.KeyLabel;
         }
     }
 
-    /// <summary>키 글자 TMP(월드) 글꼴 크기: 표시 px × 1px 월드 길이 × 10 (TextMeshPro 월드 글꼴 크기 1 = 0.1유닛)</summary>
-    public static float KeyLabelFontSize(float unitsPerPx) => GameConstants.Play.KeyLabelHintFontPx * unitsPerPx * 10f;
+    /// <summary>키 이름 TMP(월드) 글꼴 크기: 표시 px × 1px 월드 길이 × 10 (TextMeshPro 월드 글꼴 크기 1 = 0.1유닛)</summary>
+    public static float KeyLabelFontSize(float unitsPerPx) => GameConstants.Play.KeyLabelFontPx * unitsPerPx * 10f;
 
     /// <summary>키 칸 마름모 배율: 반대각 16px × 배율이 되게 (원본 반대각 32px, PPU 100)</summary>
     private float KeyDiamondScale(Sprite sprite, float scale)
     {
+        return DiamondScale(sprite, GameConstants.Play.KeyDiamondSourceHalfDiagonalPx, GameConstants.Play.KeyDiamondHalfDiagonalPx * scale);
+    }
+
+    /// <summary>마름모 이미지 배율: 원본 반대각(px)이 화면 반대각(px)이 되게</summary>
+    private float DiamondScale(Sprite sprite, float sourceHalfDiagonalPx, float displayHalfDiagonalPx)
+    {
         if (sprite == null) return 0f;
-        float nativeHalfUnits = GameConstants.Play.KeyDiamondSourceHalfDiagonalPx / sprite.pixelsPerUnit;
-        return GameConstants.Play.KeyDiamondHalfDiagonalPx * scale * UnitsPerReferencePx / nativeHalfUnits;
+        float nativeHalfUnits = sourceHalfDiagonalPx / sprite.pixelsPerUnit;
+        return displayHalfDiagonalPx * UnitsPerReferencePx / nativeHalfUnits;
     }
 
     private void Place(SpriteRenderer renderer, Sprite sprite, Vector3 gearLocalCenter, float scale, int sortingOrder)
@@ -159,81 +382,53 @@ public class GearView : MonoBehaviour
         renderer.sortingOrder = sortingOrder;
     }
 
-    private static Sprite LoadKeyCellSprite(string name)
+    private static Sprite LoadSprite(string folder, string name)
     {
-        Sprite sprite = Resources.Load<Sprite>(GameConstants.Play.KeyCellSpriteFolder + name);
-        if (sprite == null) Debug.LogWarning($"[GearView] Resources/{GameConstants.Play.KeyCellSpriteFolder}{name} 이미지가 없습니다.");
+        Sprite sprite = Resources.Load<Sprite>(folder + name);
+        if (sprite == null) Debug.LogWarning($"[GearView] Resources/{folder}{name} 이미지가 없습니다.");
         return sprite;
     }
 
-    /// <summary>
-    /// 시작 키 글자 안내: 글자 알파와 마름모 알파 (KeyLabelHintRules, InGameScene이 매 프레임 부른다). 글자는 0이면 끈다.
-    /// 마름모 알파는 테두리 · 가운데 점 · 누를 때 흰 채움에 모두 곱한다 (색은 그대로). 키 칸 채움 · 라인 빛은 이 값과 상관없다.
-    /// </summary>
-    public void SetKeyHint(KeyHintAlpha hint)
+    /// <summary>라인 마름모를 눌림 상태로 칠한다 (평소: 테두리 + 0.375배 점 라인 색, 누를 때: 테두리 끔 + 1배 흰색)</summary>
+    private void PaintDiamond(int lane, bool pressed, UITheme theme)
     {
-        KeyHint = hint;
-        UITheme theme = UITheme.Current;
-        float labelAlpha = Mathf.Clamp01(hint.Label);
-        for (int lane = 0; lane < GameConstants.Editor.LaneCount; lane++)
-        {
-            TMP_Text label = GetKeyLabel(lane);
-            if (label != null)
-            {
-                label.enabled = labelAlpha > 0f;
-                label.color = UITheme.WithAlpha(theme.keyLabel, theme.keyLabel.a * labelAlpha);
-            }
-            PaintDiamond(lane);
-        }
-    }
-
-    /// <summary>라인 마름모를 눌림 상태와 마름모 알파로 칠한다 (평소: 테두리 + 0.375배 점 라인 색, 누를 때: 테두리 끔 + 1배 흰색)</summary>
-    private void PaintDiamond(int lane)
-    {
-        UITheme theme = UITheme.Current;
-        bool pressed = IsKeyCellPressed(lane);
-        float alpha = Mathf.Clamp01(KeyHint.Diamond);
         SpriteRenderer line = Pick(keyDiamondLines, lane);
         if (line != null)
         {
-            Color c = theme.NoteColor(lane);
-            line.color = UITheme.WithAlpha(c, c.a * alpha);
-            line.enabled = !pressed && alpha > 0f;
+            line.color = theme.NoteColor(lane);
+            line.enabled = !pressed;
         }
         SpriteRenderer diamond = Pick(keyDiamonds, lane);
         if (diamond != null)
         {
-            Color c = pressed ? theme.keyDiamondPressed : theme.NoteColor(lane);
-            diamond.color = UITheme.WithAlpha(c, c.a * alpha);
-            diamond.enabled = alpha > 0f;
+            diamond.color = pressed ? theme.keyDiamondPressed : theme.NoteColor(lane);
+            diamond.enabled = true;
             float scale = KeyDiamondScale(diamond.sprite, pressed ? 1f : GameConstants.Play.KeyDiamondDotScale);
             diamond.transform.localScale = new Vector3(scale, scale, 1f);
         }
     }
 
-    /// <summary>기어 바탕·테두리·구분선·라인 빛 색을 테마로 칠한다 (키 칸은 SetPressed가, 판정선은 이미지 그대로라 칠하지 않는다)</summary>
+    /// <summary>기어 바탕 · 테두리 · 빛 번짐 · 구분선 · 받침 · 글자판 · 라인 빛 색을 테마로 칠한다 (키 칸은 SetPressed가, 판정선 · 틀 · 마름모 · 받침은 이미지 그대로라 흰색)</summary>
     private void ApplyTheme(UITheme theme)
     {
         if (laneBackground != null) laneBackground.color = theme.gearBackground;
-        Paint(borders, theme.gearBorder);
+        Paint(borders, theme.gearEdge);
+        Paint(borderGlows, theme.gearEdgeGlow);
         Paint(laneDividers, theme.laneDivider);
-        Paint(laneGlows, theme.laneGlow);
+        Paint(sideFrames, Color.white);
+        Paint(judgeDiamonds, Color.white);
+        if (keyPlate != null) keyPlate.color = Color.white;
+        Paint(keyPlateDividers, theme.keyPlateDivider);
+        Paint(keyLabelPlates, theme.keyLabelPlate);
+        if (laneGlows == null) return;
+        for (int lane = 0; lane < laneGlows.Length; lane++)
+        {
+            if (laneGlows[lane] != null) laneGlows[lane].color = LaneGlowColor(theme, lane);
+        }
     }
 
-    /// <summary>
-    /// 판정선을 기어 폭 × 두께(JudgeLineThicknessPx, 1080 기준 px)로 맞춘다. 위치(세로 중심)는 그대로 둔다.
-    /// 이미지를 그대로 보여 주므로 색은 흰색, 크기는 scale이 아니라 Sliced size로 정한다 (좌우 끝 모양 유지).
-    /// </summary>
-    private void LayoutJudgeLine()
-    {
-        SpriteRenderer line = JudgeLineRenderer;
-        if (line == null) return;
-
-        line.transform.localScale = Vector3.one;
-        line.drawMode = SpriteDrawMode.Sliced;
-        line.color = Color.white;
-        line.size = new Vector2(laneWidth * GameConstants.Editor.LaneCount, GameConstants.Play.JudgeLineThicknessPx * UnitsPerReferencePx);
-    }
+    /// <summary>라인 빛 색 = 라인 색 NoteColor, 알파 laneGlowAlpha</summary>
+    public static Color LaneGlowColor(UITheme theme, int lane) => UITheme.WithAlpha(theme.NoteColor(lane), theme.laneGlowAlpha);
 
     private static void Paint(SpriteRenderer[] renderers, Color color)
     {
@@ -245,37 +440,7 @@ public class GearView : MonoBehaviour
     }
 
     /// <summary>
-    /// 키 칸을 화면 아래 끝에 붙여 놓는다: 높이 KeyCellHeightPx, 폭 = 라인 폭 − 양옆 KeyCellSidePaddingPx (1080 기준 px).
-    /// </summary>
-    /// <param name="screenHeightUnits">화면 높이 (월드 단위)</param>
-    private void LayoutKeyCells(float screenHeightUnits)
-    {
-        UnitsPerReferencePx = screenHeightUnits / GameConstants.Play.KeyCellReferenceHeightPx;
-        float height = GameConstants.Play.KeyCellHeightPx * UnitsPerReferencePx;
-        float width = laneWidth - GameConstants.Play.KeyCellSidePaddingPx * 2f * UnitsPerReferencePx;
-        KeyCellTopY = ScreenBottomY + height;
-
-        if (keyPressed == null || keyPressed.Length != GameConstants.Editor.LaneCount) keyPressed = new bool[GameConstants.Editor.LaneCount];
-        if (keyCells == null) return;
-
-        Vector2 size = new Vector2(width, height);
-        for (int lane = 0; lane < keyCells.Length; lane++)
-        {
-            SpriteRenderer cell = keyCells[lane];
-            if (cell == null) continue;
-            cell.transform.localPosition = new Vector3(GetLaneX(lane), ScreenBottomY + height * 0.5f, 0f);
-            cell.size = size;
-            cell.sortingOrder = GameConstants.InGameSort.KeyCell;
-            if (keyCellFrames != null && lane < keyCellFrames.Length && keyCellFrames[lane] != null)
-            {
-                keyCellFrames[lane].size = size;
-                keyCellFrames[lane].sortingOrder = GameConstants.InGameSort.KeyCellFrame;
-            }
-        }
-    }
-
-    /// <summary>
-    /// 키 칸 글자를 바꾼다 (InGameInput이 입력 에셋 바인딩에서 읽은 키 이름). 라인 순서.
+    /// 키 이름을 바꾼다 (InGameInput이 입력 에셋 바인딩에서 읽은 키 이름). 라인 순서.
     /// </summary>
     public void SetKeyLabels(string[] labels)
     {
@@ -295,8 +460,9 @@ public class GearView : MonoBehaviour
     }
 
     /// <summary>
-    /// 키를 누르는 동안 라인을 빛나게 하고 키 칸을 포인트색으로 채운다. 색은 UITheme 인게임 묶음.
-    /// 마름모: 평소 테두리(라인 색) + 가운데 0.375배(라인 색), 누를 때 테두리를 끄고 Key_Diamond 1배 흰색으로 채운다.
+    /// 키를 누르는 동안 라인을 빛나게 하고 키 칸을 누름 모양으로 바꾼다 (K4). 색은 UITheme 인게임 묶음.
+    /// - 평소: 칸 #16131F, 테두리 라벤더 18%, 마름모 테두리 + 가운데 0.375배(라인 색), 키 이름 흰색.
+    /// - 누름: 칸 = 라인 색 + 흰 그라데이션(Key_SlotShine), 테두리 흰색, 마름모 테두리를 끄고 Key_Diamond 1배 흰색, 키 이름 라인 색.
     /// 라인 빛남은 개발용 설정(DevPlaySettings.LaneGlowEnabled)이 꺼져 있으면 켜지 않는다 (끄기는 항상 한다). 키 칸은 설정과 상관없이 바꾼다.
     /// 자동 플레이·일시정지도 이 함수 하나로 켜고 끈다 (InGameScene).
     /// </summary>
@@ -308,11 +474,20 @@ public class GearView : MonoBehaviour
             laneGlows[lane].enabled = pressed && DevPlaySettings.LaneGlowEnabled;
 
         UITheme theme = UITheme.Current;
+        Color laneColor = theme.NoteColor(lane);
         if (keyPressed != null && lane < keyPressed.Length) keyPressed[lane] = pressed;
-        if (keyCells != null && lane < keyCells.Length && keyCells[lane] != null)
-            keyCells[lane].color = pressed ? theme.keyCellPressed : theme.keyCell;
-        if (keyCellFrames != null && lane < keyCellFrames.Length && keyCellFrames[lane] != null)
-            keyCellFrames[lane].color = pressed ? theme.keyCellFramePressed : theme.keyCellFrame;
-        PaintDiamond(lane);
+        SpriteRenderer cell = Pick(keyCells, lane);
+        if (cell != null) cell.color = pressed ? laneColor : theme.keyCell;
+        SpriteRenderer shine = Pick(keySlotShines, lane);
+        if (shine != null)
+        {
+            shine.color = theme.keySlotShine;
+            shine.enabled = pressed;
+        }
+        SpriteRenderer frame = Pick(keyCellFrames, lane);
+        if (frame != null) frame.color = pressed ? theme.keyCellFramePressed : theme.keyCellFrame;
+        TMP_Text label = GetKeyLabel(lane);
+        if (label != null) label.color = pressed ? laneColor : theme.keyLabel;
+        PaintDiamond(lane, pressed, theme);
     }
 }

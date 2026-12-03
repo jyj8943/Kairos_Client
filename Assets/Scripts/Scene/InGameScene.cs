@@ -47,8 +47,6 @@ using UnityEngine.InputSystem;
 ///   판 시작·재시작(일시정지 메뉴, F5)·자동 플레이에서 울리고, 일시정지·재시작·나가기 때 아직 안 울린 클릭은 취소한다 (재개해도 다시 예약하지 않는다).
 /// - 판정 이펙트 R2 (11/20, HitFxPool): 판정 결과마다 HitFxRules로 터뜨릴지 고른다 (MISS 없음, 롱노트는 머리 · 유지 틱 · 꼬리).
 ///   곡 시간으로 Tick하므로 일시정지 중에는 멈춘다.
-/// - 시작 키 글자 안내 (11/20 수정, KeyLabelHintRules): 글자 → 마름모로 차례로 바꾼다 (메트로놈 −4 ~ 0박, 중간 시작 0 ~ 1.5초, 같이 보이지 않음).
-///   다시 하기도 새 판이라 같은 안내를 보여 준다. 일시정지 후 이어 하기는 마름모만 (일시정지하는 순간 안내를 끝낸다).
 /// - 씬을 직접 실행하면(진입 데이터 없음) 인스펙터의 테스트 값으로 시작한다.
 /// </summary>
 public class InGameScene : SceneBase
@@ -194,13 +192,6 @@ public class InGameScene : SceneBase
     /// </summary>
     public event System.Action OnAllNotesJudged;
 
-    // 시작 키 글자 안내 (KeyLabelHintRules). 박 시각은 카운트인 클릭과 같은 곡 시간
-    private KeyLabelHintRules.BeatTimes keyHintBeats;
-    /// <summary>판 시작 곡 시간 (메트로놈이 없을 때 경과 시간 기준). 첫 Update에서 정한다</summary>
-    private double keyHintStartSongTime;
-    private bool hasKeyHintStart;
-    private bool isKeyHintOver;
-
     /// <summary>판정 이펙트 풀 (확인용)</summary>
     public HitFxPool HitFx => hitFx;
 
@@ -281,9 +272,6 @@ public class InGameScene : SceneBase
         usesCountIn = CountInRules.UsesCountIn(entry);
         TimingMap songTiming = usesCountIn ? TimingMap.FromChart(chart, song.OffsetMs) : null;
         countInClickTimes = usesCountIn ? CountInRules.GetClickTimes(songTiming) : new double[0];
-        if (usesCountIn) keyHintBeats = KeyLabelHintRules.BeatTimes.From(songTiming);
-        hasKeyHintStart = false;
-        isKeyHintOver = false;
         if (IsTestPlay)
         {
             double startTime = timing.BeatToSeconds(entry.testPlay.startBeat);
@@ -316,8 +304,6 @@ public class InGameScene : SceneBase
         backgroundBrightness = PlayerDataManager.HasInstance ? GameManager.PlayerData.LastBackgroundBrightness : BackgroundBrightnessRules.Default;
         if (background != null) background.Init(song, backgroundBrightness);
         gear.Init();
-        // 첫 Update 전 모습: 메트로놈 판은 −4박 전이라 둘 다 숨김, 중간 시작은 글자만 (다시 하기도 같다)
-        gear.SetKeyHint(KeyLabelHintRules.Initial(usesCountIn));
         if (hitFx != null) hitFx.Init(gear);
         else Debug.LogWarning("[InGameScene] hitFx(HitFxPool)가 연결되지 않아 판정 이펙트가 없습니다.", this);
 #if UNITY_EDITOR
@@ -488,7 +474,7 @@ public class InGameScene : SceneBase
 
         double songTime = GameManager.Sound.SongTime;
 
-        // 곡 진행 바 (일시정지·카운트다운 중에는 위에서 돌아가 멈춘다)
+        // 곡 진행 시계 (일시정지·카운트다운 중에는 위에서 돌아가 멈춘다)
         canvas.SetProgress(InGameHudRules.ProgressRatio(songTime, song.Length));
 
         // 곡 정보 3줄 BPM: BPM 구간이 있을 때만 지금 위치를 다시 본다 (글자는 값이 바뀔 때만 바뀐다)
@@ -509,7 +495,6 @@ public class InGameScene : SceneBase
         noteLayer.Refresh(songTime);
         measureLineLayer.Refresh(songTime);
         if (hitFx != null) hitFx.Tick(songTime);
-        UpdateKeyLabelHint(songTime);
 
 #if UNITY_EDITOR
         CheckSync(songTime);
@@ -844,31 +829,6 @@ public class InGameScene : SceneBase
     }
 
     /// <summary>
-    /// 시작 키 글자 안내 알파를 곡 시간으로 정한다 (KeyLabelHintRules). 끝나면 더 계산하지 않는다.
-    /// 일시정지 중에는 Update가 여기까지 오지 않아 멈추고, 이어 하기는 곡 시간이 그대로 이어져 새로 시작하지 않는다.
-    /// </summary>
-    private void UpdateKeyLabelHint(double songTime)
-    {
-        if (isKeyHintOver) return;
-        if (!hasKeyHintStart)
-        {
-            hasKeyHintStart = true;
-            keyHintStartSongTime = songTime;
-        }
-
-        double elapsed = songTime - keyHintStartSongTime;
-        gear.SetKeyHint(KeyLabelHintRules.GetAlpha(usesCountIn, songTime, keyHintBeats, elapsed));
-        if (KeyLabelHintRules.IsOver(usesCountIn, songTime, keyHintBeats, elapsed)) EndKeyLabelHint();
-    }
-
-    /// <summary>시작 키 글자 안내를 끝내고 평소 모습(마름모만)으로 둔다 (끝 시각 · 일시정지)</summary>
-    private void EndKeyLabelHint()
-    {
-        isKeyHintOver = true;
-        gear.SetKeyHint(KeyHintAlpha.DiamondOnly);
-    }
-
-    /// <summary>
     /// 모든 노트 판정 뒤 2.5초: 암전 로딩으로 결과에 간다 (기획서 3-10). 결과 데이터는 지금 만든다 (이 뒤로 판정·점수는 바뀌지 않는다).
     /// - 화면(ClearBanner · 판정 이펙트 · 라인 빛)은 열기 0.5초 동안 계속 갱신하고(isPlaying 유지), 입력만 막는다 (isFinished: 레인 키 · 키 칸 눌림 ·
     ///   배속 · 밝기 · F5 · 일시정지). ESC는 UIManager가 씬 로딩 중이라 무시한다. 노래는 열기 동안 암전 로딩이 줄이고 OnExit에서 멈춘다.
@@ -1076,8 +1036,6 @@ public class InGameScene : SceneBase
 
         bool wasCountingDown = countdownRoutine != null;
         StopCountdown();
-        // 이어 하기는 판 시작이 아니므로 안내를 끝내고 마름모만 보인다
-        if (!isKeyHintOver) EndKeyLabelHint();
         if (isAutoPlay) UpdateAutoGlows(true);
 
         if (!isPaused)

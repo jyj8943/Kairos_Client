@@ -1,0 +1,93 @@
+using NUnit.Framework;
+using UnityEngine;
+
+/// <summary>
+/// 인게임 리디자인 (12/3, 기획서 3-4) 계산 EditMode 확인.
+/// 1. 진행 시계: 진행 0 · 0.37 · 1에서 호 fillAmount · 바늘 각도 · 퍼센트 숫자, 범위 밖 · NaN 자르기
+/// 2. FAST/SLOW 게이지 비율 (ResultFormat.TryGetFastRatio): 0/0 · 1/0 · 31/24
+/// 3. 기어 배치: 테두리 x ±2.009259 (라인 폭 1, 2px), 판정선 폭 = 라인 폭 × 4, 두께 18px, 양옆 틀 · 마름모 · 받침 x
+/// 4. 정보 카드 3장 높이 + 간격 = 묶음 높이 702 (y 189 ~ 891, 화면 세로 가운데)
+/// </summary>
+public class InGameRedesignTests
+{
+    /// <summary>1080 화면 기준 1px의 월드 길이 (카메라 orthographicSize 5 → 높이 10)</summary>
+    private const float UnitsPerPx = 10f / 1080f;
+
+    // ───── 1. 진행 시계 ─────
+
+    [TestCase(0f, 0f, 0f, 0)]
+    [TestCase(0.37f, 0.37f, -133.2f, 37)]
+    [TestCase(1f, 1f, -360f, 100)]
+    public void Clock_FillAngleText(float ratio, float fill, float angle, int percent)
+    {
+        Assert.AreEqual(fill, InGameHudRules.ClockFill(ratio), 1e-6f, "fillAmount");
+        Assert.AreEqual(angle, InGameHudRules.ClockHandAngle(ratio), 1e-3f, "바늘 rotation z");
+        Assert.AreEqual(percent, InGameHudRules.ClockPercent(ratio), "퍼센트");
+        Debug.Log($"[InGameRedesignTest] 진행 {ratio}: fillAmount {InGameHudRules.ClockFill(ratio):0.000}, 바늘 {InGameHudRules.ClockHandAngle(ratio):0.0}°, {InGameHudRules.ClockPercent(ratio)}%");
+    }
+
+    [Test]
+    public void Clock_ClampsAndFloors()
+    {
+        Assert.AreEqual(0f, InGameHudRules.ClockFill(-0.2f), "시작 전 0");
+        Assert.AreEqual(1f, InGameHudRules.ClockFill(1.3f), "끝 뒤 1");
+        Assert.AreEqual(0f, InGameHudRules.ClockFill(float.NaN), "NaN은 0");
+        Assert.AreEqual(-360f, InGameHudRules.ClockHandAngle(2f), 1e-4f);
+        Assert.AreEqual(99, InGameHudRules.ClockPercent(0.999f), "끝나기 전에는 100이 되지 않는다 (내림)");
+        Assert.AreEqual(25, InGameHudRules.ClockPercent(0.25f));
+        Assert.AreEqual(-90f, InGameHudRules.ClockHandAngle(0.25f), 1e-4f, "0.25 = 3시");
+        // 진행률은 곡 시간 기준 그대로 (InGameHudRules.ProgressRatio)
+        Assert.AreEqual(37, InGameHudRules.ClockPercent(InGameHudRules.ProgressRatio(37.0, 100.0)));
+    }
+
+    // ───── 2. FAST/SLOW 게이지 ─────
+
+    [TestCase(0, 0, false, 0f)]
+    [TestCase(1, 0, true, 1f)]
+    [TestCase(31, 24, true, 31f / 55f)]
+    public void FastSlowGauge_Ratio(int fast, int slow, bool hasData, float fastRatio)
+    {
+        Assert.AreEqual(hasData, ResultFormat.TryGetFastRatio(fast, slow, out float ratio));
+        Assert.AreEqual(fastRatio, ratio, 1e-6f, "FAST 비율");
+        float slowRatio = hasData ? 1f - ratio : 0f;
+        Debug.Log($"[InGameRedesignTest] FAST/SLOW {fast}/{slow}: 막대 {(hasData ? "채움" : "빈 막대")}, FAST {ratio:0.0000} · SLOW {slowRatio:0.0000}");
+    }
+
+    // ───── 3. 기어 배치 ─────
+
+    [Test]
+    public void Gear_BorderJudgeLineFrames()
+    {
+        const int lanes = 4;
+        float border = GameConstants.Play.GearBorderWidthPx * UnitsPerPx;
+        Assert.AreEqual(2f, GearLayoutRules.LaneEdgeX(1f, lanes), 1e-6f, "라인 바깥 끝");
+        Assert.AreEqual(2.009259f, GearLayoutRules.BorderCenterX(1f, lanes, border), 1e-6f, "테두리 가운데 x = 라인 폭 × 2 + 테두리 폭 ÷ 2");
+
+        Vector2 judge = GearLayoutRules.JudgeLineSize(1f, lanes, GameConstants.Play.JudgeLineThicknessPx, UnitsPerPx);
+        Assert.AreEqual(4f, judge.x, 1e-6f, "판정선 폭 = 라인 폭 × 4");
+        Assert.AreEqual(18f, GameConstants.Play.JudgeLineThicknessPx, "판정선 두께 18px");
+        Assert.AreEqual(18f * UnitsPerPx, judge.y, 1e-6f);
+        Assert.AreEqual(GearLayoutRules.BorderCenterX(1f, lanes, border) - border * 0.5f, judge.x * 0.5f, 1e-6f, "판정선 끝 = 테두리 안쪽 끝 (빈 칸 없음)");
+
+        float frame = GameConstants.Play.GearSideFrameWidthPx * UnitsPerPx;
+        Assert.AreEqual(2f + border + frame * 0.5f, GearLayoutRules.SideFrameCenterX(1f, lanes, border, frame), 1e-6f, "틀은 테두리 바깥에 붙는다");
+        Assert.AreEqual(2.009259f + 10f * UnitsPerPx, GearLayoutRules.JudgeDiamondCenterX(1f, lanes, border, GameConstants.Play.GearJudgeDiamondOffsetPx * UnitsPerPx), 1e-6f, "마름모 x = 테두리 + 10px");
+        Assert.AreEqual((2.009259f + 18f * UnitsPerPx) * 2f, GearLayoutRules.KeyPlateWidth(1f, lanes, border, GameConstants.Play.KeyPlateOverhangPx * UnitsPerPx), 1e-5f, "받침 = 테두리 −18 ~ +18");
+
+        Debug.Log($"[InGameRedesignTest] 테두리 x ±{GearLayoutRules.BorderCenterX(1f, lanes, border):0.000000}, 판정선 {judge.x:0.###} × {judge.y / UnitsPerPx:0.#}px, " +
+                  $"틀 x ±{GearLayoutRules.SideFrameCenterX(1f, lanes, border, frame):0.000000}");
+    }
+
+    // ───── 4. 정보 카드 묶음 ─────
+
+    [Test]
+    public void InfoCards_HeightFitsCenter()
+    {
+        float sum = GameConstants.InGameInfoCard.SongInfoHeightPx + GameConstants.InGameInfoCard.ScoreJudgeHeightPx
+                    + GameConstants.InGameInfoCard.SpeedBrightnessHeightPx + GameConstants.InGameInfoCard.SpacingPx * 2f;
+        Assert.AreEqual(GameConstants.InGameInfoCard.GroupHeightPx, sum, 1e-4f, "150 + 444 + 72 + 18 × 2 = 702");
+        float top = (1080f - sum) * 0.5f;
+        Assert.AreEqual(189f, top, 1e-4f, "세로 가운데: 위 189");
+        Assert.AreEqual(891f, top + sum, 1e-4f, "아래 891");
+    }
+}

@@ -101,10 +101,11 @@ public class InGameBackgroundPlayTests
         yield return WaitPlaying(null, s => scene = s);
         Canvas_InGame canvas = Get<Canvas_InGame>(scene, "canvas");
 
-        // 기어 바탕 · 키 칸: 불투명 (배경이 레인 안으로 비치지 않음)
+        // 기어 바탕 98% (12/3 리디자인 G1: 배경이 아주 살짝만 비친다) · 키 칸 불투명
         GearView gear = Get<GearView>(scene, "gear");
         SpriteRenderer lane = Get<SpriteRenderer>(gear, "laneBackground");
-        Assert.AreEqual(1f, lane.color.a, 1e-4f, "기어 바탕 알파 1");
+        Assert.AreEqual(UITheme.Current.gearBackground.a, lane.color.a, 1e-4f, "기어 바탕 알파 = UITheme (98%)");
+        Assert.AreEqual(0.98f, lane.color.a, 1e-4f, "기어 바탕 알파 98%");
         for (int i = 0; i < 4; i++) Assert.AreEqual(1f, gear.GetKeyCellColor(i).a, 1e-4f, $"키 칸 {i} 알파 1");
 
         // 기어 판정 글자는 이미지 (11/19): TMP 글자 없음

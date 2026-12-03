@@ -4,13 +4,15 @@ using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 /// <summary>
-/// 인게임 화면 UI (기획서 3-4, 배치 11/13 · 톤 11/18 라벤더 안개 · 11/19 배경·BGA 개편). InGameScene이 Init()을 호출한다.
-/// - 왼쪽 패널(곡 정보 카드 · 판정 패널 · 배속·밝기 카드)은 라벤더 불투명 #F4F1F8 + 흰색 1px 테두리 (배경 밝기와 상관없이 고정, 뒤 흐림 없음).
-/// - 왼쪽 ⑧ 곡 정보 카드(Img_SongInfo):
-///   윗줄 Img_Album(곡 앨범 150×150, 없으면 빈 앨범 색) + 오른쪽 3줄 (곡 제목 + 테스트 플레이 뱃지 / 난이도·CUSTOM 뱃지 + 채보 이름 + Lv. / "BPM" + 지금 곡 시간 위치의 BPM),
-///   아랫줄 카드 폭 전체 곡 진행 바(Img_Progress/Img_ProgressFill). 무엇을 보일지는 InGameHudRules.BuildSongInfo가 정한다.
-/// - 왼쪽 ⑥ 판정 패널(Img_JudgePanel): 판정 개수·FAST/SLOW 개수·RATE 박스(Img_JudgePanel 스크립트) + SCORE 박스(이 스크립트).
-/// - 왼쪽 아래 배속·밝기 카드(Img_SpeedBrightnessCard): 배속 · 배경 밝기 값과 키. 늘 보이고 값이 바뀌면 숫자·막대만 바뀐다.
+/// 인게임 화면 UI (기획서 3-4, 배치 11/13 · 톤 11/18 라벤더 안개 · 11/19 배경·BGA 개편 · 12/3 정보 카드 리디자인). InGameScene이 Init()을 호출한다.
+/// - 왼쪽 정보 카드 3장(곡 정보 · 점수·판정 · 배속·밝기)을 InfoCards(VerticalLayoutGroup, spacing 18)로 묶어 화면 왼쪽 세로 가운데(x 60~680, y 189~891)에 둔다.
+///   카드는 #FAF8FD 94% + 흰 2px 테두리, 모서리 14 (배경 밝기와 상관없이 고정, 뒤 흐림 없음). 크기 · 좌표는 GameConstants.InGameInfoCard.
+/// - 곡 정보 카드(Img_SongInfo, 150): Img_Album(118) + 오른쪽 3줄 (곡 제목 Bold 34 + 테스트 플레이 뱃지 / 난이도·CUSTOM 뱃지 + 채보 이름 + Lv. / "BPM" + 지금 곡 시간 위치의 BPM).
+///   무엇을 보일지는 InGameHudRules.BuildSongInfo가 정한다. 진행 바는 없다 (12/3: 진행 시계로 옮김).
+/// - 점수·판정 카드(Img_JudgePanel, 444): 위 270px 진행 시계(ProgressClock, 왼쪽) + RATE · SCORE(오른쪽) / 구분선 / 판정 4칸 가로 + FAST/SLOW 게이지 (Img_JudgePanel 스크립트, SCORE 숫자만 이 스크립트).
+///   진행 시계: Img_ProgressTrack(#2C2838 16%) → Img_ProgressTicks → Img_ProgressArc(Filled Radial360, 위에서 시계 방향) → Txt_Progress → Img_ProgressHand + Img_ProgressHandCap
+///   순서로 쌓아 바늘이 퍼센트 글자 위로 지나간다. fillAmount · 바늘 각도 · 퍼센트는 InGameHudRules.Clock…(곡 시간 기준 진행률).
+/// - 배속·밝기 카드(Img_SpeedBrightnessCard, 72): 배속 · 배경 밝기 값과 키. 늘 보이고 값이 바뀌면 숫자·막대만 바뀐다.
 /// - 기어 위쪽 콤보(Txt_Combo: 오름·쉬면 숨기기 애니메이션), 판정선 위 판정 글자 이미지(Img_Judge)와 그 위 FAST/SLOW 이미지(Img_FastSlow), 안내 문구, 재개 카운트다운.
 ///   판정 글자·FAST/SLOW는 색·그라데이션·빛이 들어 있는 이미지(JudgeSprites, Resources/Images/InGame/Judge/)라 색을 칠하지 않는다 (11/19).
 /// - 재개 카운트다운 (기획서 3-7 ③): 일시정지 메뉴가 닫힌 뒤 블러 없이 덮개(Img_CountdownDim, rgba(36,32,46) 28%)만 깔고
@@ -25,7 +27,8 @@ using UnityEngine.UI;
 ///   바뀌지 않는 그래픽은 UIThemeColor 역할로 칠하고(UIThemeColor.ApplyAll), 바뀌는 색은 여기서 칠한다.
 /// - 플레이 중 배속·배경 밝기를 바꾸면 배속·밝기 카드의 값만 바뀐다 (따로 뜨는 글자 없음).
 /// - 결과는 결과 씬(ResultScene)이 보여준다.
-/// - 플레이 중 숫자는 TMP SetText(형식, 숫자)로 바꿔 GC 할당을 만들지 않는다 (점수는 곡 선택·결과와 같은 FormatScore, 바뀔 때만). 진행 바는 채움의 anchorMax.x만 바꾼다.
+/// - 플레이 중 숫자는 TMP SetText(형식, 숫자)로 바꿔 GC 할당을 만들지 않는다 (점수는 곡 선택·결과와 같은 FormatScore, 바뀔 때만).
+///   진행 시계는 호의 fillAmount · 바늘 rotation만 바꾸고, 퍼센트 글자는 숫자가 바뀔 때만 쓴다.
 /// </summary>
 public class Canvas_InGame : UIBase
 {
@@ -48,12 +51,24 @@ public class Canvas_InGame : UIBase
     [SerializeField] private TMP_Text bpmTitleText;
     [Tooltip("3줄 BPM 값 (BpmRow/Txt_Bpm, \"150.61\" 22 기본 글자색). 지금 곡 시간 위치의 BPM")]
     [SerializeField] private TMP_Text bpmText;
-    [Tooltip("곡 진행 바 채움 (Img_Progress/Img_ProgressFill). 왼쪽 기준 anchorMax.x = 비율로 채운다")]
-    [SerializeField] private RectTransform progressFill;
     [Tooltip("테스트 플레이 뱃지 (Img_TestPlay, 포인트색). 테스트 플레이일 때만 켠다")]
     [SerializeField] private GameObject testPlayBadge;
     [Tooltip("테스트 플레이 뱃지 글자 (Img_TestPlay/Txt_TestPlay)")]
     [SerializeField] private TMP_Text testPlayText;
+
+    [Header("진행 시계 (Img_JudgePanel/ProgressClock)")]
+    [Tooltip("테두리 원 (Img_ProgressTrack, Progress_Track, #2C2838 16%)")]
+    [SerializeField] private Image progressTrack;
+    [Tooltip("12시각 눈금 (Img_ProgressTicks, Progress_Ticks, 색은 이미지)")]
+    [SerializeField] private Image progressTicks;
+    [Tooltip("진행 호 (Img_ProgressArc, Progress_Arc, Filled · Radial360 · Origin Top · Clockwise, 색은 이미지)")]
+    [SerializeField] private Image progressArc;
+    [Tooltip("퍼센트 글자 (Txt_Progress, \"37%\" Bold 28, 중심에서 아래로 44)")]
+    [SerializeField] private TMP_Text progressText;
+    [Tooltip("바늘 (Img_ProgressHand, Progress_Hand, pivot = 바늘 축, rotation z = −360 × 진행률)")]
+    [SerializeField] private Image progressHand;
+    [Tooltip("바늘 축 (Img_ProgressHandCap, Progress_HandCap)")]
+    [SerializeField] private Image progressHandCap;
 
     [Header("곡 끝 FULL COMBO / ALL PERFECT 연출 (ClearBanner, 위쪽 맨 앞)")]
     [SerializeField] private ClearBanner clearBanner;
@@ -94,8 +109,11 @@ public class Canvas_InGame : UIBase
     /// <summary>BPM 칸에 마지막으로 쓴 값 (같으면 다시 쓰지 않는다, 음수면 아직 안 씀)</summary>
     private float shownBpm = -1f;
 
-    /// <summary>진행 바에 마지막으로 쓴 비율 (같은 값이면 다시 쓰지 않는다)</summary>
+    /// <summary>진행 시계에 마지막으로 쓴 진행률 (음수면 아직 안 씀)</summary>
     private float shownProgress = -1f;
+
+    /// <summary>퍼센트 글자에 마지막으로 쓴 숫자 (음수면 아직 안 씀)</summary>
+    private int shownPercent = -1;
 
     /// <summary>카운트다운 숫자 빛 (Underlay를 켠 머티리얼 사본, 처음 한 번 만든다)</summary>
     private Material countdownGlowMaterial;
@@ -114,7 +132,7 @@ public class Canvas_InGame : UIBase
     public TMP_Text CountdownText => countdownText;
 
     /// <summary>
-    /// 테마 색을 칠하고, 곡 정보 카드·테스트 플레이 뱃지를 채우고, 점수·콤보·진행 바를 비운다.
+    /// 테마 색을 칠하고, 곡 정보 카드·테스트 플레이 뱃지를 채우고, 점수·콤보·진행 시계를 비운다.
     /// </summary>
     /// <param name="cover">곡 앨범 (SongData.Cover). 없으면 빈 앨범 색</param>
     /// <param name="keys">배속·밝기 카드 키 이름 (입력 에셋 바인딩에서 읽은 것)</param>
@@ -154,7 +172,9 @@ public class Canvas_InGame : UIBase
         shownBpm = -1f;
         SetBpm(bpm);
         if (speedBrightnessCard != null) speedBrightnessCard.Init(keys, scrollMultiplier, brightness);
+        InitProgressClock(theme);
         shownProgress = -1f;
+        shownPercent = -1;
         SetProgress(0f);
         judgeImage.ResetView();
         if (clearBanner != null) clearBanner.Init();
@@ -174,6 +194,34 @@ public class Canvas_InGame : UIBase
         messageText.text = string.Empty;
         InitCountdown(theme);
         HideCountdown();
+    }
+
+    /// <summary>진행 시계 스프라이트(Resources)와 색을 넣는다: 테두리만 테마 색, 눈금 · 호 · 바늘 · 축은 색이 이미지에 있어 흰색</summary>
+    private void InitProgressClock(UITheme theme)
+    {
+        SetClockImage(progressTrack, GameConstants.InGameInfoCard.ProgressTrackSprite, theme.inGameProgressTrack);
+        SetClockImage(progressTicks, GameConstants.InGameInfoCard.ProgressTicksSprite, Color.white);
+        SetClockImage(progressArc, GameConstants.InGameInfoCard.ProgressArcSprite, Color.white);
+        SetClockImage(progressHand, GameConstants.InGameInfoCard.ProgressHandSprite, Color.white);
+        SetClockImage(progressHandCap, GameConstants.InGameInfoCard.ProgressHandCapSprite, Color.white);
+        if (progressArc != null)
+        {
+            progressArc.type = Image.Type.Filled;
+            progressArc.fillMethod = Image.FillMethod.Radial360;
+            progressArc.fillOrigin = (int)Image.Origin360.Top;
+            progressArc.fillClockwise = true;
+        }
+        if (progressText != null) progressText.color = theme.textPrimary;
+    }
+
+    private static void SetClockImage(Image image, string spriteName, Color color)
+    {
+        if (image == null) return;
+        Sprite sprite = Resources.Load<Sprite>(GameConstants.InGameInfoCard.SpriteFolder + spriteName);
+        if (sprite == null) Debug.LogWarning($"[Canvas_InGame] Resources/{GameConstants.InGameInfoCard.SpriteFolder}{spriteName} 이미지가 없습니다.");
+        image.sprite = sprite;
+        image.color = color;
+        image.raycastTarget = false;
     }
 
     /// <summary>카운트다운 숫자 색·크기·빛과 아래 문구</summary>
@@ -275,23 +323,41 @@ public class Canvas_InGame : UIBase
     public string BpmLine => (bpmTitleText != null ? bpmTitleText.text : string.Empty) + " " + (bpmText != null ? bpmText.text : string.Empty);
 
     /// <summary>
-    /// 곡 진행 바를 채운다 (0~1). InGameScene이 플레이 중 매 프레임 부른다 (일시정지·카운트다운 중에는 부르지 않아 멈춘다).
-    /// 화면 1px보다 작은 변화는 건너뛰어 매 프레임 메시를 다시 만들지 않는다.
+    /// 진행 시계를 진행률(0~1, 곡 시간 기준 InGameHudRules.ProgressRatio)로 맞춘다: 호 fillAmount · 바늘 각도 · 퍼센트 글자.
+    /// InGameScene이 플레이 중 매 프레임 부른다 (일시정지·카운트다운 중에는 부르지 않아 멈춘다).
+    /// 바늘 끝이 1px 못 움직이는 변화는 건너뛰어 매 프레임 메시를 다시 만들지 않는다. 퍼센트 글자는 숫자가 바뀔 때만 쓴다.
     /// </summary>
     public void SetProgress(float ratio)
     {
-        if (progressFill == null) return;
         if (shownProgress >= 0f && Mathf.Abs(ratio - shownProgress) < ProgressStep && ratio < 1f) return;
 
         shownProgress = ratio;
-        progressFill.anchorMax = new Vector2(ratio, progressFill.anchorMax.y);
+        if (progressArc != null) progressArc.fillAmount = InGameHudRules.ClockFill(ratio);
+        if (progressHand != null) progressHand.rectTransform.localEulerAngles = new Vector3(0f, 0f, InGameHudRules.ClockHandAngle(ratio));
+        int percent = InGameHudRules.ClockPercent(ratio);
+        if (progressText != null && percent != shownPercent)
+        {
+            shownPercent = percent;
+            progressText.SetText(GameConstants.InGameInfoCard.ClockPercentFormat, percent);
+        }
     }
 
-    /// <summary>진행 바를 다시 칠하는 최소 변화 (바 폭 572px 기준 약 1px)</summary>
-    private const float ProgressStep = 1f / 572f;
+    /// <summary>진행 시계를 다시 그리는 최소 변화 (지름 192 원둘레 약 600px 기준 약 1px)</summary>
+    private const float ProgressStep = 1f / 600f;
 
-    /// <summary>진행 바 채움 비율 (확인용)</summary>
-    public float Progress => progressFill != null ? progressFill.anchorMax.x : 0f;
+    /// <summary>진행 시계 진행률 = 호 fillAmount (확인용)</summary>
+    public float Progress => progressArc != null ? progressArc.fillAmount : 0f;
+
+    /// <summary>진행 시계 바늘 rotation z (도, 확인용: −180 ~ 180으로 읽힌다)</summary>
+    public float ProgressHandAngle => progressHand != null ? progressHand.rectTransform.localEulerAngles.z : 0f;
+
+    /// <summary>진행 시계 퍼센트 글자 (확인용)</summary>
+    public string ProgressText => progressText != null ? progressText.text : string.Empty;
+
+    /// <summary>진행 시계 호 · 바늘 · 퍼센트 글자 (확인용)</summary>
+    public Image ProgressArc => progressArc;
+    public Image ProgressHand => progressHand;
+    public TMP_Text ProgressLabel => progressText;
 
     /// <summary>
     /// 재개 카운트다운 숫자를 보여준다.

@@ -78,7 +78,7 @@ public static class InGameHudRules
     }
 
     /// <summary>
-    /// 곡 진행 바 비율 = 곡 시간 ÷ 곡 길이. 0 미만(시작 전 대기)은 0, 1 초과(곡 끝 뒤)는 1. 곡 길이가 0 이하면 0.
+    /// 곡 진행률 (진행 시계 · 일시정지 메뉴 진행 바) = 곡 시간 ÷ 곡 길이. 0 미만(시작 전 대기)은 0, 1 초과(곡 끝 뒤)는 1. 곡 길이가 0 이하면 0.
     /// </summary>
     public static float ProgressRatio(double songTime, double songLength)
     {
@@ -88,4 +88,18 @@ public static class InGameHudRules
         if (ratio > 1) return 1f;
         return (float)ratio;
     }
+
+    /// <summary>진행 시계 호 Progress_Arc의 fillAmount (Radial360 · 위에서 시계 방향) = 진행률 (0 ~ 1로 자름)</summary>
+    public static float ClockFill(float ratio) => Clamp01(ratio);
+
+    /// <summary>진행 시계 바늘 Progress_Hand의 rotation z (도) = −360 × 진행률. 0이면 12시, 0.25면 3시 (−90)</summary>
+    public static float ClockHandAngle(float ratio) => -360f * Clamp01(ratio);
+
+    /// <summary>
+    /// 진행 시계 퍼센트 숫자 (0 ~ 100 정수, 내림). 곡이 끝나기 전에는 100이 되지 않는다 (0.999 → 99).
+    /// 0.37처럼 float로 딱 떨어지지 않는 값이 36으로 내려가지 않게 아주 작은 값을 더해 내린다.
+    /// </summary>
+    public static int ClockPercent(float ratio) => (int)System.Math.Floor(Clamp01(ratio) * 100.0 + 1e-4);
+
+    private static float Clamp01(float v) => float.IsNaN(v) ? 0f : v < 0f ? 0f : v > 1f ? 1f : v;
 }

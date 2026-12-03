@@ -270,11 +270,11 @@ public class MarqueePlayTests
         yield return Check(log, title, VeryLongTitle, true, false);
         RectTransform badge = Get<GameObject>(inGame, "testPlayBadge").GetComponent<RectTransform>();
         Assert.LessOrEqual(((RectTransform)title.transform).rect.width + badge.rect.width, rowRect.rect.width + 0.5f, "제목 칸 + 뱃지 ≤ 줄");
-        Assert.AreEqual(40f, ((RectTransform)title.transform).rect.height, 0.5f, "제목 칸 높이 그대로");
+        Assert.AreEqual(44f, ((RectTransform)title.transform).rect.height, 0.5f, "제목 칸 높이 그대로 (인게임 곡 정보 카드 제목 줄 44)");
         badge.gameObject.SetActive(false);
         yield return null;
         yield return null;
-        Assert.AreEqual(400f, title.CellWidth, 0.5f, "뱃지가 없으면 줄 전체");
+        Assert.AreEqual(rowRect.rect.width, title.CellWidth, 0.5f, "뱃지가 없으면 줄 전체 (곡 정보 카드 글자 칸 449)");
         yield return Check(log, title, LongTitle);
 
         // 일시정지 (unscaled라 멈춘 동안에도 흐른다)
