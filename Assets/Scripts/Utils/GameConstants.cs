@@ -541,6 +541,10 @@ public static class GameConstants
         public const float KeyPlateOverhangPx = 18f;
         /// <summary>받침 위 라인 사이 칸막이 폭 (px)</summary>
         public const float KeyPlateDividerWidthPx = 2f;
+        /// <summary>누른 라인 빛 기둥 LaneGlow 위 끝 = 판정선 + 이만큼(px). 아래 끝을 받침까지 내려도 위 끝은 예전 길이(월드 3.0 = 324px) 그대로</summary>
+        public const float LaneGlowAboveJudgePx = 324f;
+        /// <summary>라인 빛 기둥 아래 끝을 받침 위 끝보다 이만큼(px) 아래로 겹친다 (받침이 덮어 틈이 보이지 않게)</summary>
+        public const float LaneGlowPlateOverlapPx = 1f;
 
         // ───── 기어 테두리 · 양옆 틀 (12/3 리디자인 G1 · F1) ─────
 

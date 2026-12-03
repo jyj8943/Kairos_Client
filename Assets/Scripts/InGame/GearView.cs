@@ -85,6 +85,9 @@ public class GearView : MonoBehaviour
     /// <summary>1080 화면 기준 1px의 월드 길이 (카메라 높이 ÷ 1080)</summary>
     public float UnitsPerReferencePx { get; private set; }
 
+    /// <summary>키 칸 받침 Key_Plate 위 끝 y (Gear 로컬). 라인 빛 기둥 아래 끝이 여기까지 내려온다</summary>
+    public float KeyPlateTopY { get; private set; }
+
     /// <summary>판정선 그림 (확인용)</summary>
     public SpriteRenderer JudgeLineRenderer => judgeLine != null ? judgeLine.GetComponent<SpriteRenderer>() : null;
 
@@ -135,7 +138,7 @@ public class GearView : MonoBehaviour
     private static SpriteRenderer Pick(SpriteRenderer[] renderers, int index) => renderers != null && index >= 0 && index < renderers.Length ? renderers[index] : null;
 
     /// <summary>
-    /// 화면 끝을 계산하고 테두리 · 양옆 틀 · 판정선 · 키 칸을 배치한 뒤, UITheme 색을 입히고 라인 빛과 키 칸 눌림을 끈다.
+    /// 화면 끝을 계산하고 테두리 · 양옆 틀 · 판정선 · 키 칸 받침 · 라인 빛 기둥 · 키 칸을 배치한 뒤, UITheme 색을 입히고 라인 빛과 키 칸 눌림을 끈다.
     /// </summary>
     public void Init()
     {
@@ -147,11 +150,14 @@ public class GearView : MonoBehaviour
         ScreenBottomY = cameraY - halfHeight - transform.position.y;
         UnitsPerReferencePx = halfHeight * 2f / GameConstants.Play.KeyCellReferenceHeightPx;
         KeyCellTopY = ScreenBottomY + GameConstants.Play.KeyCellHeightPx * UnitsPerReferencePx;
+        KeyPlateTopY = GearLayoutRules.KeyPlateTopY(KeyCellTopY, GameConstants.Play.KeyCellVerticalPaddingPx * UnitsPerReferencePx,
+            GameConstants.Play.KeyPlateTopAbovePx * UnitsPerReferencePx);
         if (keyPressed == null || keyPressed.Length != GameConstants.Editor.LaneCount) keyPressed = new bool[GameConstants.Editor.LaneCount];
 
         LayoutEdges();
         LayoutJudgeLine();
         LayoutKeyPlate();
+        LayoutLaneGlows();
         LayoutKeyCells();
         LayoutKeyMarks();
 
@@ -481,8 +487,7 @@ public class GearView : MonoBehaviour
     private void LayoutKeyPlate()
     {
         int lanes = GameConstants.Editor.LaneCount;
-        float slotTop = KeyCellTopY - Px(GameConstants.Play.KeyCellVerticalPaddingPx);
-        float top = slotTop + Px(GameConstants.Play.KeyPlateTopAbovePx);
+        float top = KeyPlateTopY;
         float height = top - ScreenBottomY;
         float centerY = ScreenBottomY + height * 0.5f;
 
@@ -507,6 +512,28 @@ public class GearView : MonoBehaviour
             divider.transform.localPosition = new Vector3(x, centerY, 0f);
             SetWorldSize(divider, Px(GameConstants.Play.KeyPlateDividerWidthPx), height);
             divider.sortingOrder = GameConstants.InGameSort.KeyPlateDivider;
+        }
+    }
+
+    /// <summary>
+    /// 누른 라인 빛 기둥 LaneGlow_0~3 (LaneGlowGradient, pivot = 진한 아래 끝)을 키 칸 받침 위 끝 ~ 판정선 + 324px로 맞춘다.
+    /// 아래 끝은 받침 위 끝보다 1px 아래(받침이 위에 그려져 덮는다)라 판정선 ~ 받침 사이가 끊겨 보이지 않는다. x · 폭 · 색 · 켜고 끄기는 그대로.
+    /// </summary>
+    private void LayoutLaneGlows()
+    {
+        if (laneGlows == null) return;
+        GearLayoutRules.LaneGlowSpan(JudgeLineY, KeyPlateTopY, Px(GameConstants.Play.LaneGlowAboveJudgePx), Px(GameConstants.Play.LaneGlowPlateOverlapPx),
+            out float bottomY, out float height);
+        for (int lane = 0; lane < laneGlows.Length; lane++)
+        {
+            SpriteRenderer glow = laneGlows[lane];
+            if (glow == null || glow.sprite == null) continue;
+            float nativeHeight = glow.sprite.bounds.size.y;
+            Vector3 position = glow.transform.localPosition;
+            glow.drawMode = SpriteDrawMode.Simple;
+            glow.transform.localPosition = new Vector3(position.x, bottomY, position.z);
+            Vector3 scale = glow.transform.localScale;
+            glow.transform.localScale = new Vector3(scale.x, height / nativeHeight, scale.z);
         }
     }
 

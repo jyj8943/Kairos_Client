@@ -6,6 +6,7 @@ using UnityEngine;
 /// 1. 진행 시계: 진행 0 · 0.37 · 1에서 호 fillAmount · 바늘 각도 · 퍼센트 숫자, 범위 밖 · NaN 자르기
 /// 2. FAST/SLOW 게이지 비율 (ResultFormat.TryGetFastRatio): 0/0 · 1/0 · 31/24
 /// 3. 기어 배치: 테두리 x ±2.009259 (라인 폭 1, 2px), 판정선 폭 = 라인 폭 × 4, 두께 18px, 양옆 틀 · 마름모 · 받침 x
+/// 3-1. 라인 빛 기둥: 아래 끝 = 받침 위 끝 − 1px (판정선 아래 62px까지 이어짐), 위 끝 = 판정선 + 324px (예전 그대로)
 /// 4. 정보 카드 3장 높이 + 간격 = 묶음 높이 702 (y 189 ~ 891, 화면 세로 가운데)
 /// </summary>
 public class InGameRedesignTests
@@ -76,6 +77,36 @@ public class InGameRedesignTests
 
         Debug.Log($"[InGameRedesignTest] 테두리 x ±{GearLayoutRules.BorderCenterX(1f, lanes, border):0.000000}, 판정선 {judge.x:0.###} × {judge.y / UnitsPerPx:0.#}px, " +
                   $"틀 x ±{GearLayoutRules.SideFrameCenterX(1f, lanes, border, frame):0.000000}");
+    }
+
+    /// <summary>1080 화면 위에서 잰 y (px) = 540 − 월드 y ÷ unitsPerPx (카메라 가운데 y 0)</summary>
+    private static float TopPx(float worldY, float unitsPerPx) => 540f - worldY / unitsPerPx;
+
+    [Test]
+    public void Gear_LaneGlowReachesKeyPlate()
+    {
+        // 카메라 높이 10(orthographicSize 5)이면 화면 해상도와 상관없이 같은 월드 값이다 (가로만 달라짐). 다른 높이에서도 px 값이 같은지 본다
+        foreach (float cameraHeight in new[] { 10f, 7.2f })
+        {
+            float unitsPerPx = cameraHeight / GameConstants.Play.KeyCellReferenceHeightPx;
+            float screenBottom = -cameraHeight * 0.5f;
+            float judgeY = screenBottom + 180f * unitsPerPx; // 판정선 = 화면 아래에서 180px (씬 −3.3333 / 높이 10)
+            float keyCellTop = screenBottom + GameConstants.Play.KeyCellHeightPx * unitsPerPx;
+            float plateTop = GearLayoutRules.KeyPlateTopY(keyCellTop, GameConstants.Play.KeyCellVerticalPaddingPx * unitsPerPx, GameConstants.Play.KeyPlateTopAbovePx * unitsPerPx);
+            GearLayoutRules.LaneGlowSpan(judgeY, plateTop, GameConstants.Play.LaneGlowAboveJudgePx * unitsPerPx, GameConstants.Play.LaneGlowPlateOverlapPx * unitsPerPx,
+                out float bottom, out float height);
+
+            Assert.AreEqual(962f, TopPx(plateTop, unitsPerPx), 1e-2f, "받침 위 끝 = 키 칸 영역 위 960px + 여백 8 − 6");
+            Assert.AreEqual(963f, TopPx(bottom, unitsPerPx), 1e-2f, "빛 기둥 아래 끝 = 받침 위 끝 + 1px 겹침");
+            Assert.LessOrEqual(bottom, plateTop, "아래 끝 ~ 받침 위 끝 틈 0 이하");
+            Assert.AreEqual(576f, TopPx(bottom + height, unitsPerPx), 1e-2f, "위 끝 = 판정선 900 − 324 = 576px (예전 그대로)");
+            Assert.AreEqual(387f, height / unitsPerPx, 1e-2f, "세로 324 → 387px");
+            Debug.Log($"[InGameRedesignTest] 라인 빛 기둥 (카메라 높이 {cameraHeight}): 아래 끝 {TopPx(bottom, unitsPerPx):0.##}px · 위 끝 {TopPx(bottom + height, unitsPerPx):0.##}px · " +
+                      $"판정선 {TopPx(judgeY, unitsPerPx):0.##}px · 받침 위 끝 {TopPx(plateTop, unitsPerPx):0.##}px · 길이 {height / unitsPerPx:0.##}px");
+        }
+
+        GearLayoutRules.LaneGlowSpan(0f, 1f, 0.5f, 0f, out _, out float clamped);
+        Assert.AreEqual(0f, clamped, "위 끝이 아래 끝보다 낮으면 길이 0");
     }
 
     // ───── 4. 정보 카드 묶음 ─────

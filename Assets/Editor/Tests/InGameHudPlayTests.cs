@@ -108,10 +108,32 @@ public class InGameHudPlayTests
     }
 
     /// <summary>H1: 곡 정보 패널(나만의 채보·자동 테스트 플레이), 진행 바, 키 칸 눌림, 일시정지 중 멈춤</summary>
+    /// <summary>라인 빛 기둥 4개: 아래 끝 = 받침 위 끝 − 1px(받침이 위에 그려져 덮음), 위 끝 = 판정선 + 324px (실제 씬, 1080 기준 px로 보고)</summary>
+    private void AssertLaneGlowSpan()
+    {
+        float unit = gear.UnitsPerReferencePx;
+        float plateTop = gear.KeyPlate.bounds.max.y - gear.transform.position.y;
+        System.Text.StringBuilder sb = new System.Text.StringBuilder($"[InGameHudPlayTest] 라인 빛 기둥 (화면 {Screen.width}×{Screen.height}, 1080 기준 위에서 px): ");
+        for (int lane = 0; lane < GameConstants.Editor.LaneCount; lane++)
+        {
+            SpriteRenderer glow = gear.GetLaneGlow(lane);
+            float bottom = glow.transform.localPosition.y;
+            float top = bottom + glow.transform.localScale.y * glow.sprite.bounds.size.y;
+            Assert.AreEqual(gear.KeyPlateTopY, plateTop, 1e-4f, "받침 위 끝 = GearView.KeyPlateTopY");
+            Assert.AreEqual(-GameConstants.Play.LaneGlowPlateOverlapPx, (bottom - plateTop) / unit, 1e-2f, $"라인 {lane} 아래 끝 = 받침 위 끝 − 1px");
+            Assert.AreEqual(GameConstants.Play.LaneGlowAboveJudgePx, (top - gear.JudgeLineY) / unit, 1e-2f, $"라인 {lane} 위 끝 = 판정선 + 324px");
+            Assert.Less(glow.sortingOrder, gear.KeyPlate.sortingOrder, "받침이 빛 기둥 위에 그려진다");
+            if (lane == 0)
+                sb.Append($"아래 끝 {540f - bottom / unit:0.##} · 위 끝 {540f - top / unit:0.##} · 판정선 {540f - gear.JudgeLineY / unit:0.##} · 받침 위 끝 {540f - plateTop / unit:0.##} · 틈 {(bottom - plateTop) / unit:0.##}px · 그리는 순서 빛 {glow.sortingOrder} < 받침 {gear.KeyPlate.sortingOrder}");
+        }
+        Debug.Log(sb.ToString());
+    }
+
     [UnityTest]
     public IEnumerator H1_SongInfoProgressAndKeyCells()
     {
         yield return Load();
+        AssertLaneGlowSpan();
 
         Assert.AreEqual("CUSTOM", Get<TMP_Text>(canvas, "chartBadgeText").text);
         TMP_Text chartName = Get<TMP_Text>(canvas, "chartNameText");

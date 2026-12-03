@@ -7,6 +7,7 @@ using UnityEngine;
 ///   4라인 · 라인 폭 1 · 2px(= 2 ÷ 108)이면 ±2.009259 (씬의 ±2.03이면 테두리와 판정선 사이에 약 2px 빈 칸이 생겼다).
 /// - 판정선 폭 = 라인 폭 × 라인 수 (테두리 안쪽 끝까지), 두께 = JudgeLineThicknessPx.
 /// - 양옆 바깥 틀 가운데 x = ±(테두리 바깥 끝 + 틀 폭 ÷ 2), 판정선 높이 마름모 가운데 x = ±(테두리 가운데 + 10px).
+/// - 키 칸 받침 위 끝 y = 키 칸 영역 위 끝 − 위아래 여백 8px + 6px. 라인 빛 기둥은 받침 위 끝(1px 겹침) ~ 판정선 + 324px.
 /// </summary>
 public static class GearLayoutRules
 {
@@ -27,6 +28,19 @@ public static class GearLayoutRules
     /// <summary>오른쪽 판정선 높이 마름모 가운데 x = 테두리 가운데 + 바깥으로 offset</summary>
     public static float JudgeDiamondCenterX(float laneWidth, int laneCount, float borderWidth, float offset)
         => BorderCenterX(laneWidth, laneCount, borderWidth) + offset;
+
+    /// <summary>키 칸 받침 위 끝 y = 키 칸 영역 위 끝(keyCellTopY) − 키 칸 위아래 여백 + 받침이 키 칸 위로 나오는 길이 (모두 월드 길이)</summary>
+    public static float KeyPlateTopY(float keyCellTopY, float cellPadding, float plateAbove) => keyCellTopY - cellPadding + plateAbove;
+
+    /// <summary>
+    /// 라인 빛 기둥(pivot이 아래 끝인 세로 그라데이션)의 아래 끝 y와 세로 길이.
+    /// 아래 끝 = 받침 위 끝 − overlap (받침이 덮는다), 위 끝 = 판정선 y + aboveJudge, 길이 = 위 끝 − 아래 끝 (0 아래로 내려가지 않음).
+    /// </summary>
+    public static void LaneGlowSpan(float judgeLineY, float plateTopY, float aboveJudge, float overlap, out float bottomY, out float height)
+    {
+        bottomY = plateTopY - overlap;
+        height = Mathf.Max(0f, judgeLineY + aboveJudge - bottomY);
+    }
 
     /// <summary>키 칸 받침 폭: 왼쪽 테두리 가운데 − overhang ~ 오른쪽 테두리 가운데 + overhang</summary>
     public static float KeyPlateWidth(float laneWidth, int laneCount, float borderWidth, float overhang)
