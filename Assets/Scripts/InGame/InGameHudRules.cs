@@ -78,15 +78,34 @@ public static class InGameHudRules
     }
 
     /// <summary>
-    /// 곡 진행률 (진행 시계 · 일시정지 메뉴 진행 바) = 곡 시간 ÷ 곡 길이. 0 미만(시작 전 대기)은 0, 1 초과(곡 끝 뒤)는 1. 곡 길이가 0 이하면 0.
+    /// 곡 진행률 (진행 시계 · 일시정지 메뉴 진행 바, 12/3) = 곡 시간 ÷ 마지막 노트 시각 (LastNoteTime). 0 ~ 1로 자른다.
+    /// 마지막 노트를 판정한 순간(allJudged, NoteJudge.AllJudged)부터는 1로 고정한다 (일찍 쳐도 그 순간 1, 그 뒤 계속 1).
+    /// 마지막 노트 시각이 0 이하(노트 없음)면 판정 완료 전에는 0.
     /// </summary>
-    public static float ProgressRatio(double songTime, double songLength)
+    public static float ProgressRatio(double songTime, double lastNoteTime, bool allJudged)
     {
-        if (songLength <= 0 || double.IsNaN(songTime)) return 0f;
-        double ratio = songTime / songLength;
+        if (allJudged) return 1f;
+        if (lastNoteTime <= 0 || double.IsNaN(songTime)) return 0f;
+        double ratio = songTime / lastNoteTime;
         if (ratio < 0) return 0f;
         if (ratio > 1) return 1f;
         return (float)ratio;
+    }
+
+    /// <summary>
+    /// 마지막 노트 시각 (초, 곡 시간) = 판정할 노트의 끝 시각(롱노트는 EndTime) 중 가장 늦은 값. 판정 시스템(NoteJudge)이 쓰는 노트 시각 그대로라
+    /// 곡 offset · 사용자 판정 오프셋이 들어 있고, 테스트 플레이 중간 시작이면 시작 박 앞을 뺀 노트만 본다. 채보를 불러올 때 한 번 계산한다. 노트가 없으면 0.
+    /// </summary>
+    public static double LastNoteTime(System.Collections.Generic.IReadOnlyList<PlayNote> notes)
+    {
+        double last = 0;
+        if (notes == null) return last;
+        for (int i = 0; i < notes.Count; i++)
+        {
+            double end = Math.Max(notes[i].Time, notes[i].EndTime);
+            if (i == 0 || end > last) last = end;
+        }
+        return last;
     }
 
     /// <summary>진행 시계 호 Progress_Arc의 fillAmount (Radial360 · 위에서 시계 방향) = 진행률 (0 ~ 1로 자름)</summary>

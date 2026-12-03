@@ -109,7 +109,7 @@ public class ClearBannerPlayTests
     }
 
     [UnityTest]
-    public IEnumerator B1_NormalPlay_AllPerfectBanner_EscIgnored_ResultAt3s()
+    public IEnumerator B1_NormalPlay_AllPerfectBanner_EscIgnored_ResultAt4s()
     {
         InGameScene.TestNormalChart = Chart();
         float speed = PlayerDataManager.HasInstance ? GameManager.PlayerData.LastScrollMultiplier : 1f;
@@ -123,16 +123,17 @@ public class ClearBannerPlayTests
         Assert.AreEqual(ClearType.AllPerfect, banner.Type, "보통 플레이 + 전부 PERFECT → ALL PERFECT");
         Assert.IsTrue(banner.IsPlaying);
         double judgedAt = Get<double>(scene, "allJudgedSongTime");
+        double bannerDelay = GameConstants.InGameEnd.BannerDelaySeconds;
 
-        // 1.0초: 바늘 12시 · 개수 전체 (곡 시간으로 1.0초가 지난 첫 프레임)
-        while (GameManager.Sound.SongTime < judgedAt + 1.0)
+        // 연출 1.0초 (판정 뒤 1.4초): 바늘 12시 · 개수 전체 (곡 시간으로 지난 첫 프레임)
+        while (GameManager.Sound.SongTime < judgedAt + bannerDelay + 1.0)
         {
             Assert.Less(Time.realtimeSinceStartup, deadline, "1.0초 대기 시간 초과");
             yield return null;
         }
         yield return null;
         float atNoon = banner.Elapsed;
-        Assert.That(atNoon, Is.InRange(1.0f, 1.2f), "곡 시간으로 1.0초 뒤");
+        Assert.That(atNoon, Is.InRange(1.0f, 1.2f), "연출 시작(판정 뒤 0.4초)부터 곡 시간으로 1.0초 뒤");
         Assert.AreEqual(0f, Mathf.DeltaAngle(0f, banner.MinuteHand.rectTransform.localEulerAngles.z), 1e-3f, "분침 12시");
         Assert.AreEqual(0f, Mathf.DeltaAngle(0f, banner.HourHand.rectTransform.localEulerAngles.z), 1e-3f, "시침 12시");
         banner.CountText.ForceMeshUpdate();
@@ -147,27 +148,28 @@ public class ClearBannerPlayTests
         Assert.IsFalse(Get<bool>(scene, "isPaused"), "ESC로 일시정지되지 않음");
         Assert.IsFalse(GameManager.UI.HasOpenPopup, "일시정지 팝업 안 열림");
 
-        // 2.7초: 사라지는 중 (콤보 40%로 가는 중)
-        while (GameManager.Sound.SongTime < judgedAt + 2.7)
+        // 연출 2.7초 (판정 뒤 3.1초, 예전 사라짐 구간): 사라지지 않고 그대로 (전체 · 콤보 알파 1)
+        while (GameManager.Sound.SongTime < judgedAt + bannerDelay + 2.7)
         {
             Assert.Less(Time.realtimeSinceStartup, deadline, "2.7초 대기 시간 초과");
             yield return null;
         }
         yield return null;
-        ClearBannerFrame fading = banner.Frame;
-        Assert.IsTrue(fading.Visible, "2.7초 아직 보임");
-        Assert.Less(fading.RootAlpha, 0.6f, "사라지는 중");
-        float fadingCombo = canvas.Combo.Group.alpha;
-        Assert.That(fadingCombo, Is.InRange(0.4f, 0.75f), "콤보 숫자 40%로 가는 중");
-        Assert.IsFalse(Get<bool>(scene, "isFinished"), "3초 전에는 결과 전");
+        ClearBannerFrame held = banner.Frame;
+        Assert.IsTrue(held.Visible, "연출 2.7초 보임");
+        Assert.AreEqual(1f, held.RootAlpha, 1e-4f, "사라지지 않음");
+        float heldCombo = canvas.Combo.Group.alpha;
+        Assert.AreEqual(1f, heldCombo, 1e-4f, "콤보 숫자 흐려지지 않음");
+        Assert.IsFalse(Get<bool>(scene, "isFinished"), "4초 전에는 결과 전");
 
-        // 3초에 결과로 (타이머는 하나: 결과 대기 = 연출)
+        // 4초에 결과로 (FC/AP, 타이머는 하나: 결과 대기 = 반짝 · 연출)
         yield return WaitFinish(deadline);
         double finishedAfter = Get<double>(scene, "finishedAfterJudged");
-        Assert.GreaterOrEqual(finishedAfter, GameConstants.Play.ResultDelaySeconds - 1e-6, "3초 뒤 결과로");
-        Assert.Less(finishedAfter, GameConstants.Play.ResultDelaySeconds + 0.1, "3초에 바로 결과로");
-        Debug.Log($"[ClearBannerPlayTest] B1 보통 플레이 AP: 연출 AllPerfect, 1.0초 확인 시각 {atNoon:0.000}초(분침·시침 0°, 개수 {NoteCount}/{NoteCount}), ESC 무시, " +
-                  $"2.7초 전체 알파 {fading.RootAlpha:0.00} · 콤보 알파 {fadingCombo:0.00}, 결과 진입 = 판정 뒤 곡 시간 {finishedAfter:0.000}초 (재생 배율 x{TestSpeed.CurrentRate})");
+        double resultAt = InGameEndTimeline.ResultDelaySeconds(ClearType.AllPerfect);
+        Assert.GreaterOrEqual(finishedAfter, resultAt - 1e-6, "4초 뒤 결과로");
+        Assert.Less(finishedAfter, resultAt + 0.1, "4초에 바로 결과로");
+        Debug.Log($"[ClearBannerPlayTest] B1 보통 플레이 AP: 연출 AllPerfect, 연출 1.0초 확인 시각 {atNoon:0.000}초(분침·시침 0°, 개수 {NoteCount}/{NoteCount}), ESC 무시, " +
+                  $"연출 2.7초 전체 알파 {held.RootAlpha:0.00} · 콤보 알파 {heldCombo:0.00}, 결과 진입 = 판정 뒤 곡 시간 {finishedAfter:0.000}초 (재생 배율 x{TestSpeed.CurrentRate})");
     }
 
     [UnityTest]
@@ -190,8 +192,8 @@ public class ClearBannerPlayTests
 
         yield return WaitFinish(deadline);
         double finishedAfter = Get<double>(scene, "finishedAfterJudged");
-        Assert.GreaterOrEqual(finishedAfter, GameConstants.Play.ResultDelaySeconds - 1e-6);
-        Assert.Less(finishedAfter, GameConstants.Play.ResultDelaySeconds + 0.1);
+        Assert.GreaterOrEqual(finishedAfter, GameConstants.InGameEnd.NormalResultDelaySeconds - 1e-6, "테스트 플레이는 일반 3초");
+        Assert.Less(finishedAfter, GameConstants.InGameEnd.NormalResultDelaySeconds + 0.1);
         Debug.Log($"[ClearBannerPlayTest] B2 테스트 플레이 AP: 연출 None, 결과 진입 = 판정 뒤 곡 시간 {finishedAfter:0.000}초");
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -71,6 +72,23 @@ public class Canvas_InGame : UIBase
     [SerializeField] private Image progressHandCap;
     [Tooltip("입장 연출 때 12시 눈금 왼쪽 반을 채우는 눈금 사본 (Img_ProgressTicksStart, Progress_Ticks, Filled · Radial360 · Origin Top · 반시계). 평소 꺼 둔다")]
     [SerializeField] private Image progressTicksStart;
+
+    [Header("곡 끝 진행 시계 반짝 (12/3, 판정 뒤 0 ~ 0.4초, InGameEndTimeline). 평소 꺼 둔다")]
+    [Tooltip("진행 호 빛 번짐 (Img_ProgressArcGlow × 5, Progress_Arc 사본을 반지름을 조금씩 바꿔 겹쳐 두께 16의 흐린 빛으로, 호 아래)")]
+    [SerializeField] private Image[] progressArcGlows;
+    [Tooltip("하늘색 링 (Img_EndFlashRing, Fx_Ring, 반지름 96 → 140)")]
+    [SerializeField] private Image endFlashRing;
+    [Tooltip("12시 네 갈래 별 (Img_EndFlashStarV · Img_EndFlashStarH, Fx_Diamond를 세로 · 가로로 겹침)")]
+    [SerializeField] private Image endFlashStarVertical;
+    [SerializeField] private Image endFlashStarHorizontal;
+    [Tooltip("12시 흰 점 (Img_EndFlashDot, Clock_Dot, 지름 8)")]
+    [SerializeField] private Image endFlashDot;
+
+    /// <summary>마지막 SetEndTime의 판정 뒤 곡 시간 (초, 확인용, 아직이면 음수)</summary>
+    public float EndWaited { get; private set; } = -1f;
+
+    /// <summary>마지막으로 적용한 반짝 모습 (확인용)</summary>
+    public InGameEndFlashFrame EndFlash { get; private set; } = InGameEndTimeline.Hidden;
 
     [Header("입장 연출 (12/3): 카드 3장 (위부터 Img_SongInfo · Img_JudgePanel · Img_SpeedBrightnessCard)")]
     [Tooltip("카드 묶음 (InfoCards, VerticalLayoutGroup). 연출 동안 레이아웃을 잠깐 꺼 카드 x 오프셋이 덮이지 않게 한다")]
@@ -231,6 +249,43 @@ public class Canvas_InGame : UIBase
         SetFilled(progressTicksStart, false, 0f);
         if (progressTicksStart != null) progressTicksStart.enabled = false;
         if (progressText != null) progressText.color = theme.textPrimary;
+        InitEndFlash(theme);
+    }
+
+    /// <summary>곡 끝 진행 시계 반짝 이미지 · 색 · 크기를 넣고 숨긴다 (색은 UITheme inGameEnd…)</summary>
+    private void InitEndFlash(UITheme theme)
+    {
+        if (progressArcGlows != null)
+        {
+            for (int i = 0; i < progressArcGlows.Length; i++)
+            {
+                Image glow = progressArcGlows[i];
+                if (glow == null) continue;
+                SetClockImage(glow, GameConstants.InGameInfoCard.ProgressArcSprite, theme.inGameEndArcGlow);
+                SetFilled(glow, true, 0f);
+                float scale = InGameEndTimeline.GlowLayerScale(i);
+                glow.rectTransform.localScale = new Vector3(scale, scale, 1f);
+            }
+        }
+        SetFlashImage(endFlashRing, GameConstants.InGameEnd.FxSpriteFolder + GameConstants.InGameEnd.RingSprite, theme.inGameEndRing);
+        SetFlashImage(endFlashStarVertical, GameConstants.InGameEnd.FxSpriteFolder + GameConstants.InGameEnd.StarSprite, theme.inGameEndStar);
+        SetFlashImage(endFlashStarHorizontal, GameConstants.InGameEnd.FxSpriteFolder + GameConstants.InGameEnd.StarSprite, theme.inGameEndStar);
+        SetFlashImage(endFlashDot, GameConstants.Play.ClearSpriteFolder + GameConstants.InGameEnd.DotSprite, theme.inGameEndDot);
+        if (endFlashDot != null)
+            endFlashDot.rectTransform.sizeDelta = new Vector2(GameConstants.InGameEnd.DotSizePx, GameConstants.InGameEnd.DotSizePx);
+        ApplyEndFlash(InGameEndTimeline.Hidden);
+    }
+
+    /// <summary>반짝 이미지 하나: Resources 경로의 스프라이트 · 색, 레이캐스트 끔</summary>
+    private static void SetFlashImage(Image image, string path, Color color)
+    {
+        if (image == null) return;
+        Sprite sprite = Resources.Load<Sprite>(path);
+        if (sprite == null) Debug.LogWarning($"[Canvas_InGame] Resources/{path} 이미지가 없습니다.");
+        image.sprite = sprite;
+        image.color = color;
+        image.raycastTarget = false;
+        image.preserveAspect = false;
     }
 
     /// <summary>Filled · Radial360 · 12시 시작으로 바꾸고 방향 · fillAmount를 넣는다</summary>
@@ -558,7 +613,7 @@ public class Canvas_InGame : UIBase
     }
 
     /// <summary>
-    /// 곡 끝 FULL COMBO / ALL PERFECT 연출을 시작한다 (모든 노트 판정 순간, InGameScene이 ClearBannerRules로 정해 넘긴다). None이면 띄우지 않는다.
+    /// 곡 끝 FULL COMBO / ALL PERFECT 연출을 준비한다 (모든 노트 판정 순간, InGameScene이 ClearBannerRules로 정해 넘긴다, 숨긴 채 판정 뒤 0.4초부터 보인다). None이면 띄우지 않는다.
     /// count = AP면 PERFECT 수, FC면 최대 콤보, total = 캡슐의 전체.
     /// </summary>
     public void PlayClear(ClearType type, int count, int total)
@@ -566,13 +621,74 @@ public class Canvas_InGame : UIBase
         if (clearBanner != null) clearBanner.Play(type, count, total);
     }
 
-    /// <summary>곡 끝 연출 시간을 맞춘다 (모든 노트 판정 뒤 지난 곡 시간, 초 = 결과 대기 타이머). 연출 중에는 기어 위 콤보 알파도 연출이 정한다</summary>
-    public void SetClearTime(float elapsed)
+    /// <summary>
+    /// 곡 끝 화면을 맞춘다 (waited = 모든 노트 판정 뒤 지난 곡 시간, 초 = 결과 대기 시간):
+    /// 0 ~ 0.4초 진행 시계 반짝, FC/AP 배너는 waited − 0.4 (InGameEndTimeline.BannerTime, 0 미만이면 숨김). 배너가 보이는 동안 기어 위 콤보 알파도 배너가 정한다
+    /// </summary>
+    public void SetEndTime(float waited)
     {
+        EndWaited = waited;
+        ApplyEndFlash(InGameEndTimeline.EvaluateFlash(waited));
         if (clearBanner == null) return;
-        clearBanner.SetTime(elapsed);
+        clearBanner.SetTime(InGameEndTimeline.BannerTime(waited));
         if (clearBanner.Type != ClearType.None) comboText.SetAlphaOverride(clearBanner.Frame.Visible ? clearBanner.Frame.ComboAlpha : -1f);
     }
+
+    /// <summary>진행 시계 반짝 계산값을 이미지에 적용한다 (빛 번짐 fill = 진행 호 fill, 별 · 점은 시계 12시)</summary>
+    private void ApplyEndFlash(InGameEndFlashFrame f)
+    {
+        EndFlash = f;
+        if (progressArcGlows != null)
+        {
+            float fill = progressArc != null ? progressArc.fillAmount : 1f;
+            for (int i = 0; i < progressArcGlows.Length; i++)
+            {
+                Image glow = progressArcGlows[i];
+                if (glow == null) continue;
+                float alpha = f.GlowAlpha * InGameEndTimeline.GlowLayerWeight(i);
+                glow.enabled = f.Visible && alpha > 0f;
+                if (!glow.enabled) continue;
+                glow.fillAmount = fill;
+                glow.color = WithAlpha(glow.color, alpha);
+            }
+        }
+        if (endFlashRing != null)
+        {
+            endFlashRing.enabled = f.Visible && f.RingAlpha > 0f;
+            float size = InGameEndTimeline.RingImageSize(f.RingRadius);
+            endFlashRing.rectTransform.sizeDelta = new Vector2(size, size);
+            endFlashRing.color = WithAlpha(endFlashRing.color, f.RingAlpha);
+        }
+        Vector2 arm = InGameEndTimeline.StarArmImageSize(f.StarSize);
+        ApplyStarArm(endFlashStarVertical, f, arm);
+        ApplyStarArm(endFlashStarHorizontal, f, new Vector2(arm.y, arm.x));
+        if (endFlashDot != null)
+        {
+            endFlashDot.enabled = f.Visible && f.DotAlpha > 0f;
+            endFlashDot.color = WithAlpha(endFlashDot.color, f.DotAlpha);
+        }
+        if (progressText != null) progressText.rectTransform.localScale = new Vector3(f.PercentScale, f.PercentScale, 1f);
+    }
+
+    private static void ApplyStarArm(Image image, InGameEndFlashFrame f, Vector2 size)
+    {
+        if (image == null) return;
+        image.enabled = f.Visible && f.StarAlpha > 0f;
+        image.rectTransform.sizeDelta = size;
+        image.color = WithAlpha(image.color, f.StarAlpha);
+    }
+
+    private static Color WithAlpha(Color color, float alpha)
+    {
+        color.a = alpha;
+        return color;
+    }
+
+    /// <summary>반짝 이미지 (확인용)</summary>
+    public IReadOnlyList<Image> ProgressArcGlows => progressArcGlows;
+    public Image EndFlashRing => endFlashRing;
+    public Image EndFlashStarVertical => endFlashStarVertical;
+    public Image EndFlashDot => endFlashDot;
 
     /// <summary>곡 끝 연출이 재생 중이면 true (InGameScene.OnBack이 ESC를 무시한다)</summary>
     public bool IsClearPlaying => clearBanner != null && clearBanner.IsPlaying;

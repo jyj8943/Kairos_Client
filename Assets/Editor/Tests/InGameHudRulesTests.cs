@@ -71,16 +71,16 @@ public class InGameHudRulesTests
         }
     }
 
-    /// <summary>진행 바 비율: 곡 시간 ÷ 곡 길이, 0 미만·1 초과는 자르고 곡 길이 0 이하면 0</summary>
+    /// <summary>진행 바 비율: 곡 시간 ÷ 마지막 노트 시각, 0 미만·1 초과는 자르고 마지막 노트 시각 0 이하면 0 (자세한 확인은 InGameEndTimelineTests)</summary>
     [Test]
     public void ProgressRatio_Clamps()
     {
-        Assert.AreEqual(0.25f, InGameHudRules.ProgressRatio(30, 120), 1e-6f);
-        Assert.AreEqual(0f, InGameHudRules.ProgressRatio(-1.5, 120), "시작 전 대기 (곡 시간 음수)");
-        Assert.AreEqual(1f, InGameHudRules.ProgressRatio(130, 120), "곡 끝 뒤");
-        Assert.AreEqual(1f, InGameHudRules.ProgressRatio(120, 120));
-        Assert.AreEqual(0f, InGameHudRules.ProgressRatio(10, 0), "곡 길이 0");
-        Assert.AreEqual(0f, InGameHudRules.ProgressRatio(10, -5));
-        Assert.AreEqual(0f, InGameHudRules.ProgressRatio(double.NaN, 120));
+        Assert.AreEqual(0.25f, InGameHudRules.ProgressRatio(30, 120, false), 1e-6f);
+        Assert.AreEqual(0f, InGameHudRules.ProgressRatio(-1.5, 120, false), "시작 전 대기 (곡 시간 음수)");
+        Assert.AreEqual(1f, InGameHudRules.ProgressRatio(130, 120, false), "마지막 노트 시각 뒤");
+        Assert.AreEqual(1f, InGameHudRules.ProgressRatio(120, 120, false));
+        Assert.AreEqual(0f, InGameHudRules.ProgressRatio(10, 0, false), "마지막 노트 시각 0");
+        Assert.AreEqual(0f, InGameHudRules.ProgressRatio(10, -5, false));
+        Assert.AreEqual(0f, InGameHudRules.ProgressRatio(double.NaN, 120, false));
     }
 }

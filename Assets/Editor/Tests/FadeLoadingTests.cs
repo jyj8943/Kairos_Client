@@ -36,8 +36,9 @@ public class FadeLoadingTests
         Assert.AreEqual(1.35f, GameConstants.FadeLoading.OpenSeconds + GameConstants.FadeLoading.RestartMinSeconds + GameConstants.FadeLoading.CloseSeconds, 1e-5f,
             "재시작 암전 가장 짧을 때 약 1.35초");
         Assert.AreEqual(0.45f, GameConstants.FadeLoading.CloseSeconds);
-        Assert.AreEqual(2.5, GameConstants.Play.FadeStartSeconds, 1e-9, "3.0 − 0.5");
-        Assert.AreEqual(GameConstants.Play.ResultDelaySeconds, GameConstants.Play.FadeStartSeconds + GameConstants.FadeLoading.OpenSeconds, 1e-9, "곡 끝 → 결과는 3초 그대로");
+        Assert.AreEqual(2.5, InGameEndTimeline.FadeStartSeconds(ClearType.None), 1e-9, "일반 3.0 − 0.5");
+        Assert.AreEqual(3.5, InGameEndTimeline.FadeStartSeconds(ClearType.FullCombo), 1e-9, "FC/AP 4.0 − 0.5");
+        Assert.AreEqual(InGameEndTimeline.ResultDelaySeconds(ClearType.None), InGameEndTimeline.FadeStartSeconds(ClearType.None) + GameConstants.FadeLoading.OpenSeconds, 1e-9, "일반 곡 끝 → 결과는 3초 그대로");
         Assert.Greater(GameConstants.FadeLoading.SortOrder, GameConstants.Loading.SortOrder);
         Assert.Greater(GameConstants.FadeLoading.SortOrder, GameConstants.SongLoading.SortOrder);
         Assert.AreEqual(0.25f, UIEasing.InQuad(0.5f), 1e-6f);

@@ -128,7 +128,7 @@ public class Popup_Pause : UIPopup
         settingsButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = restartButton, selectOnDown = exitButton };
         exitButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = settingsButton };
 
-        SetTime(0, 0f);
+        SetTime(0, 0f, 0f);
         HideImmediate();
     }
 
@@ -155,18 +155,23 @@ public class Popup_Pause : UIPopup
     }
 
     /// <summary>
-    /// 진행 시간 "1:04 / 2:31"과 진행 바를 채운다 (열 때의 곡 시간).
+    /// 진행 시간 "1:04 / 2:31"(곡 시간 · 곡 길이)과 진행 바를 채운다 (열 때의 곡 시간).
+    /// 진행 바는 진행 시계와 같은 진행률 progressRatio (곡 시간 ÷ 마지막 노트 시각, InGameHudRules.ProgressRatio)를 InGameScene이 넘긴다.
     /// </summary>
-    public void SetTime(double songTime, float songLength)
+    public void SetTime(double songTime, float songLength, float progressRatio)
     {
         SetText(timeText, FormatProgress(songTime, songLength));
+        ProgressRatio = Mathf.Clamp01(progressRatio);
         if (progressFill != null)
         {
             Vector2 max = progressFill.anchorMax;
-            max.x = InGameHudRules.ProgressRatio(songTime, songLength);
+            max.x = ProgressRatio;
             progressFill.anchorMax = max;
         }
     }
+
+    /// <summary>진행 바 진행률 (마지막 SetTime 값, 확인용)</summary>
+    public float ProgressRatio { get; private set; }
 
     /// <summary>진행 시간 글자 (순수 함수): "지금 / 곡 길이", 둘 다 m:ss (초 아래 버림), 지금은 곡 길이를 넘지 않는다</summary>
     public static string FormatProgress(double songTime, float songLength)

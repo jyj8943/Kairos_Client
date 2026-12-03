@@ -223,6 +223,75 @@ public static class GameConstants
         public const float PulseRingEndScale = 1.9f;
     }
 
+    /// <summary>
+    /// 곡 끝 → 결과 (12/3, 기획서 3-4 「곡 끝 → 결과」 · 26_InGame_Intro 20 · 21 · 22 · 23). 시각은 마지막 노트 판정 = 0초부터 지난 곡 시간(초).
+    /// 이 동안 노래는 계속 흐르고 일시정지 · 입력은 받지 않는다 (결과로 넘어가는 중). 계산은 InGameEndTimeline.
+    /// - 0 ~ FlashSeconds 진행 시계 반짝 (모든 종류)
+    /// - FC/AP: BannerDelaySeconds에 ClearBanner 연출 · 소리 시작 (반짝 뒤: FC/AP 띠 y 320~760이 왼쪽 시계 카드를 덮는다)
+    /// - 암전 로딩(FadeLoading.OpenSeconds) 시작 = 결과 시각 − 열기 시간: 일반 2.5 → 3.0, FC/AP 3.5 → 4.0
+    /// </summary>
+    public static class InGameEnd
+    {
+        /// <summary>일반 (FC/AP 아님 · 테스트 · 자동 플레이): 판정 뒤 결과 씬으로 바뀌는 시각 (초)</summary>
+        public const double NormalResultDelaySeconds = 3.0;
+
+        /// <summary>FULL COMBO · ALL PERFECT: 판정 뒤 결과 씬으로 바뀌는 시각 (초). 반짝 0.4초 + 배너가 남아 보이는 시간</summary>
+        public const double ClearResultDelaySeconds = 4.0;
+
+        /// <summary>FC/AP 배너 · 소리 시작 (초, 판정 뒤, 곡 시간과 같은 double). 배너에 넘기는 시간 = 판정 뒤 곡 시간 − 이 값 (0 미만이면 숨김)</summary>
+        public const double BannerDelaySeconds = 0.4;
+
+        /// <summary>진행 시계 반짝 길이 (초, 판정 0초부터) = 배너 시작. p = sin(π × 진행도)</summary>
+        public const float FlashSeconds = (float)BannerDelaySeconds;
+
+        /// <summary>반짝 진행 호 빛 번짐: 최고 알파 (× p) · 번짐 두께 (px, 호 Progress_Arc 두께 약 5px를 이만큼으로 넓힌다)</summary>
+        public const float ArcGlowPeakAlpha = 0.9f;
+        public const float ArcGlowThicknessPx = 16f;
+
+        /// <summary>
+        /// 빛 번짐을 만드는 Progress_Arc 복제 수 (반지름을 조금씩 바꿔 겹친다, 가운데 1장 + 안쪽 · 바깥쪽 같은 수).
+        /// 흐린 호 이미지가 따로 없어 같은 호를 겹쳐 두께 16의 흐린 띠로 보이게 한다
+        /// </summary>
+        public const int ArcGlowLayerCount = 5;
+
+        /// <summary>진행 호 Progress_Arc의 호 가운데 반지름 · 두께 (표시 px: 400px 이미지의 182 ~ 191px 호를 200px로 그림)</summary>
+        public const float ArcRadiusPx = 93.25f;
+        public const float ArcThicknessPx = 5f;
+
+        /// <summary>반짝 링 (하늘색, Fx_Ring): 반지름 96 → 140 (OutCubic) · 두께 4 · 알파 0.9 → 0</summary>
+        public const float RingStartRadiusPx = 96f;
+        public const float RingEndRadiusPx = 140f;
+        public const float RingThicknessPx = 4f;
+        public const float RingStartAlpha = 0.9f;
+
+        /// <summary>Fx_Ring 이미지(264px)의 링 가운데 반지름 (px). 표시 크기 = 264 × 반지름 ÷ 이 값</summary>
+        public const float RingSpriteRadiusPx = 122f;
+        public const float RingSpriteSizePx = 264f;
+        public const string RingSprite = "Fx_Ring";
+
+        /// <summary>12시 네 갈래 별 (보라, Fx_Diamond 두 장을 가로 · 세로로 겹침): 크기 8 → 22 → 8 (끝에서 끝, px) · 갈래 폭 비율</summary>
+        public const float StarMinSizePx = 8f;
+        public const float StarMaxSizePx = 22f;
+        public const float StarArmWidthRatio = 0.3f;
+        /// <summary>Fx_Diamond 이미지(128px)에서 마름모가 차지하는 폭 (px). 표시 크기 = 원하는 크기 × 128 ÷ 이 값</summary>
+        public const float StarSpriteDiamondPx = 120f;
+        public const float StarSpriteSizePx = 128f;
+        public const string StarSprite = "Fx_Diamond";
+
+        /// <summary>12시 흰 점 지름 (px, Clear/Clock_Dot)</summary>
+        public const float DotSizePx = 8f;
+        public const string DotSprite = "Clock_Dot";
+
+        /// <summary>반짝 별 · 점이 놓이는 반지름 (px, 시계 가운데 → 12시) = 진행 시계 반지름</summary>
+        public const float StarRadiusPx = InGameInfoCard.ClockDiameterPx * 0.5f;
+
+        /// <summary>"100%" 글자 최고 크기 (1 → 이 값 → 1)</summary>
+        public const float PercentPeakScale = 1.15f;
+
+        /// <summary>반짝 이미지 폴더 (Resources 안): 링 · 별은 판정 이펙트(Fx), 점은 곡 끝 연출(Clear)</summary>
+        public const string FxSpriteFolder = "Images/InGame/Fx/";
+    }
+
     /// <summary>인게임 플레이 규칙 (기획서 2-1). 판정 범위 기본값은 잠정치이며 InGameScene 인스펙터에서 조정한다</summary>
     public static class Play
     {
@@ -295,18 +364,6 @@ public static class GameConstants
 
         /// <summary>시작 메트로놈: 첫 클릭(−4박) 앞에 두는 여유 (초, 곡 시간). 판은 (−4박 시각 − 여유)부터 흐른다</summary>
         public const double CountInMarginSeconds = 0.3;
-
-        /// <summary>
-        /// 모든 노트가 판정된 뒤 결과 씬으로 넘어가기까지 기다리는 시간 (초, 곡 시간 기준).
-        /// 이 동안 노래는 계속 흐르고, 일시정지는 받지 않는다 (결과로 넘어가는 중)
-        /// </summary>
-        public const double ResultDelaySeconds = 3.0;
-
-        /// <summary>
-        /// 모든 노트 판정 뒤 암전 로딩(인게임 → 결과)을 시작하는 시각 (초) = ResultDelaySeconds − FadeLoading.OpenSeconds (2.5).
-        /// 열기 0.5초가 끝나는 ResultDelaySeconds(3.0)에 씬이 바뀌어 곡 끝부터 결과까지는 그대로 3초다.
-        /// </summary>
-        public const double FadeStartSeconds = ResultDelaySeconds - FadeLoading.OpenSeconds;
 
         /// <summary>곡 끝 FC/AP 연출 이미지 폴더 (Resources 안)</summary>
         public const string ClearSpriteFolder = "Images/InGame/Clear/";

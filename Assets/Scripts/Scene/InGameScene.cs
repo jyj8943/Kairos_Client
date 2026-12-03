@@ -7,13 +7,13 @@ using UnityEngine.InputSystem;
 /// 인게임 씬 진입점 (숏노트·롱노트 한 판). InGameScene.unity 루트의 "InGameScene" 오브젝트에 붙인다.
 /// - 진입 데이터(곡·채보)로 채보를 불러와 노트 시간을 계산하고, 노래를 준비 시간 뒤에 예약 재생한다.
 /// - 곡 시간은 GameManager.Sound.SongTime(DSP 기준). 판정은 NoteJudge, 점수는 ScoreCalculator가 맡는다.
-/// - 결과로 (11/20, 기획서 3-10 「암전 로딩」): 모든 노트 판정 뒤 2.5초(FadeStartSeconds)에 GameSceneManager.LoadWithFadeLoading을 부른다.
-///   열기 0.5초(화면 · 노래가 함께 어두워짐)가 끝나는 3.0초에 씬이 바뀐다. 그동안 화면은 갱신하고 입력은 막는다. 테스트 건너뛰기면 3.0초에 바로 Load.
-/// - 모든 노트가 판정(친 판정 또는 놓침 MISS)되면 OnAllNotesJudged를 한 번 알리고, 그 곡 시간부터 3초(ResultDelaySeconds) 뒤
-///   결과 씬으로 ResultData를 넘긴다. 그 3초 동안 노래는 계속 흐르고, 결과로 넘어가는 중이라 일시정지는 받지 않는다.
-///   그 사이 ALL PERFECT / FULL COMBO면 곡 끝 연출(ClearBanner, 정확히 3초)을 같은 타이머(판정 뒤 곡 시간)로 띄운다.
-///   판정 개수로 고른다 (ClearBannerRules: 전부 PERFECT면 AP, 아니고 MISS 0이면 FC). 테스트 플레이·자동 플레이는 연출 없이 지금 흐름 그대로.
-///   연출 중 ESC(OnBack)는 무시한다 (일시정지 팝업을 열지 않는다).
+/// - 곡 끝 → 결과 (12/3, 기획서 3-4 「곡 끝 → 결과」, GameConstants.InGameEnd · InGameEndTimeline): 모든 노트가 판정(친 판정 또는 놓침 MISS)되면
+///   OnAllNotesJudged를 한 번 알리고, 그 곡 시간부터 지난 곡 시간(결과 대기 시간)으로 다음을 흘린다. 노래는 계속 흐르고, 일시정지 · 입력 · ESC는 받지 않는다.
+///   0 ~ 0.4초 진행 시계 반짝 (모든 종류) → FC/AP면 0.4초에 곡 끝 연출(ClearBanner)과 소리 시작 (사라지지 않고 남은 채로 암전에 덮인다)
+///   → 암전 로딩(GameSceneManager.LoadWithFadeLoading, 열기 0.5초 화면 · 노래) 일반 2.5초 · FC/AP 3.5초 → 결과 씬 일반 3.0초 · FC/AP 4.0초.
+///   종류는 판정 개수로 고른다 (ClearBannerRules: 전부 PERFECT면 AP, 아니고 MISS 0이면 FC). 테스트 · 자동 플레이는 배너 · 소리 없이 일반 시간.
+///   암전 동안 화면은 갱신하고 입력은 막는다. 오버레이가 없거나 테스트 건너뛰기면 결과 시각에 바로 Load.
+/// - 진행 시계 · 일시정지 메뉴 진행 바는 곡 시간 ÷ 마지막 노트 시각(InGameHudRules.ProgressRatio, 롱노트는 끝 시각), 마지막 노트 판정 순간 1로 고정.
 /// - 테스트 플레이(진입 데이터에 TestPlayData)면 파일 대신 넘겨받은 채보를 쓰고, 시작 박 앞의 노트는 건너뛴다.
 ///   노래는 시작 위치 2초 전부터 들려준다.
 /// - ESC(팝업이 없을 때 UIManager가 OnBack을 부름)나 창 포커스를 잃으면 일시정지 메뉴(Popup_Pause)를 연다.
@@ -238,10 +238,29 @@ public class InGameScene : SceneBase
     private double finishedAfterJudged = -1;
     /// <summary>모든 노트가 판정된 unscaled 시각 (암전 로딩 단계 로그의 기준 0초)</summary>
     private double allJudgedRealtime = -1;
-    /// <summary>암전 로딩을 한 번 시도했으면 true (오버레이가 없거나 테스트 건너뛰기면 3초에 바로 Load)</summary>
+    /// <summary>암전 로딩을 한 번 시도했으면 true (오버레이가 없거나 테스트 건너뛰기면 결과 시각 3.0 · FC/AP 4.0초에 바로 Load)</summary>
     private bool isFadeTried;
-    /// <summary>암전 로딩으로 결과에 가는 중이면 true (2.5초 ~ 씬 교체). 화면은 계속 갱신하고 입력만 막는다</summary>
+    /// <summary>암전 로딩으로 결과에 가는 중이면 true (2.5초 · FC/AP 3.5초 ~ 씬 교체). 화면은 계속 갱신하고 입력만 막는다</summary>
     private bool isFadingToResult;
+    /// <summary>곡 끝 연출 종류 (모든 노트 판정 순간 정한다, 그 전은 None). 결과 · 암전 시각과 배너를 정한다</summary>
+    private ClearType endClearType = ClearType.None;
+    /// <summary>FC/AP 배너 · 소리를 시작했으면 true (판정 뒤 0.4초 첫 프레임에 한 번)</summary>
+    private bool isClearBannerStarted;
+    /// <summary>FC/AP 배너 · 소리를 시작한 판정 뒤 곡 시간 (초, 확인용, 아직이면 음수)</summary>
+    private double clearBannerStartedAfter = -1;
+    /// <summary>진행률 기준 = 마지막 노트 시각 (초, 곡 시간, 채보를 불러올 때 한 번 InGameHudRules.LastNoteTime)</summary>
+    private double lastNoteTime;
+
+    /// <summary>곡 끝 연출 종류 (확인용)</summary>
+    public ClearType EndClearType => endClearType;
+    /// <summary>FC/AP 배너 · 소리를 시작한 판정 뒤 곡 시간 (초, 확인용, 아직이면 음수)</summary>
+    public double ClearBannerStartedAfter => clearBannerStartedAfter;
+    /// <summary>진행률 기준 마지막 노트 시각 (초, 확인용)</summary>
+    public double LastNoteTime => lastNoteTime;
+    /// <summary>모든 노트가 판정된 곡 시간 (확인용, 아직이면 음수)</summary>
+    public double AllJudgedSongTime => allJudgedSongTime;
+    /// <summary>지금 진행률 (진행 시계 · 일시정지 진행 바 공통, 확인용)</summary>
+    public float CurrentProgressRatio => ProgressAt(GameManager.Sound.SongTime);
 
     /// <summary>암전 로딩으로 결과에 가는 중이면 true (확인용)</summary>
     public bool IsFadingToResult => isFadingToResult;
@@ -255,8 +274,7 @@ public class InGameScene : SceneBase
 #endif
 
     /// <summary>
-    /// 모든 노트가 판정된 순간 한 번 알린다 (결과로 넘어가기 3초 전).
-    /// TODO: FULL COMBO / ALL PERFECT 연출을 이 시점에 띄운다
+    /// 모든 노트가 판정된 순간 한 번 알린다 (결과로 넘어가기 일반 3초 · FC/AP 4초 전).
     /// </summary>
     public event System.Action OnAllNotesJudged;
 
@@ -359,6 +377,10 @@ public class InGameScene : SceneBase
         allJudgedRealtime = -1;
         isFadeTried = false;
         isFadingToResult = false;
+        endClearType = ClearType.None;
+        isClearBannerStarted = false;
+        clearBannerStartedAfter = -1;
+        lastNoteTime = InGameHudRules.LastNoteTime(judge.Notes);
         frameStats.Reset();
         longReleaseStats.Reset();
         skipNextFrameSample = true;
@@ -625,9 +647,6 @@ public class InGameScene : SceneBase
 
         double songTime = GameManager.Sound.SongTime;
 
-        // 곡 진행 시계 (일시정지·카운트다운 중에는 위에서 돌아가 멈춘다)
-        canvas.SetProgress(InGameHudRules.ProgressRatio(songTime, song.Length));
-
         // 곡 정보 3줄 BPM: BPM 구간이 있을 때만 지금 위치를 다시 본다 (글자는 값이 바뀔 때만 바뀐다)
         if (timing.PointCount > 1) canvas.SetBpm(timing.BpmAt(timing.SecondsToBeat(songTime)));
 
@@ -657,29 +676,51 @@ public class InGameScene : SceneBase
             isWaitingResult = true;
             allJudgedSongTime = songTime;
             allJudgedRealtime = Time.unscaledTimeAsDouble;
-            // 곡 끝 FULL COMBO / ALL PERFECT 연출 (테스트 플레이·자동 플레이 제외). 결과로 가는 시간(3초) 타이머를 연출도 같이 쓴다
-            ClearType clearType = ClearBannerRules.Select(IsTestPlay, isAutoPlay, score.PerfectCount, score.MissCount, score.JudgedCount, score.TotalNotes);
-            bool ap = clearType == ClearType.AllPerfect;
+            // 곡 끝 FULL COMBO / ALL PERFECT 연출 종류 (테스트 플레이·자동 플레이 제외). 배너는 지금 준비만 하고(숨김) 판정 뒤 0.4초에 보인다
+            endClearType = ClearBannerRules.Select(IsTestPlay, isAutoPlay, score.PerfectCount, score.MissCount, score.JudgedCount, score.TotalNotes);
+            bool ap = endClearType == ClearType.AllPerfect;
             // AP: PERFECT 수 / 노트 수, FC: 최대 콤보 / 가능한 최대 콤보 (롱노트 유지 틱이 없으면 노트 수와 같다)
-            canvas.PlayClear(clearType, ap ? score.PerfectCount : score.MaxCombo, ap ? score.TotalNotes : score.MaxPossibleCombo);
-            // 연출 소리 (None이면 내지 않는다). 연출과 같은 프레임에 낸다
-            if (clearType != ClearType.None) GameManager.Sound.PlayClear(clearType);
-            Debug.Log($"[InGameScene] 모든 노트 판정: 곡 시간 {songTime:0.###}초, {GameConstants.Play.ResultDelaySeconds}초 뒤 결과로, 연출 {clearType}" +
+            canvas.PlayClear(endClearType, ap ? score.PerfectCount : score.MaxCombo, ap ? score.TotalNotes : score.MaxPossibleCombo);
+            Debug.Log($"[InGameScene] 모든 노트 판정: 곡 시간 {songTime:0.###}초 (마지막 노트 시각 {lastNoteTime:0.###}초), 진행 시계 반짝 0 ~ {GameConstants.InGameEnd.FlashSeconds}초, " +
+                      $"연출 {endClearType}{(InGameEndTimeline.HasBanner(endClearType) ? $" {GameConstants.InGameEnd.BannerDelaySeconds}초부터" : "")}, " +
+                      $"암전 {InGameEndTimeline.FadeStartSeconds(endClearType)}초 → 결과 {InGameEndTimeline.ResultDelaySeconds(endClearType)}초" +
                       $"{(IsTestPlay ? " (테스트 플레이)" : "")}{(isAutoPlay ? " (자동 플레이)" : "")}", this);
             OnAllNotesJudged?.Invoke();
         }
 
-        // 연출 시간은 결과 대기와 같은 곡 시간으로 센다 (일시정지·카운트다운 중에는 위에서 돌아가 멈춘다)
-        if (isWaitingResult) canvas.SetClearTime((float)(songTime - allJudgedSongTime));
+        // 곡 진행 시계: 판정을 다 반영한 뒤 그린다 (마지막 노트를 판정한 프레임에 바로 100%). 일시정지·카운트다운 중에는 위에서 돌아가 멈춘다
+        canvas.SetProgress(ProgressAt(songTime));
 
-        // 결과로: 2.5초(FadeStartSeconds)에 암전 로딩을 시작한다 (열기 0.5초가 끝나는 3.0초에 씬이 바뀐다).
-        // 오버레이가 없거나 테스트 실행 중 건너뛰기면 지금처럼 3.0초(ResultDelaySeconds)에 바로 Load한다
-        if (isWaitingResult && !isFinished)
+        if (isWaitingResult) UpdateEnd(songTime - allJudgedSongTime);
+    }
+
+    /// <summary>
+    /// 진행률 (진행 시계 · 일시정지 메뉴 진행 바 공통) = 곡 시간 ÷ 마지막 노트 시각, 마지막 노트 판정 순간부터 1 (InGameHudRules.ProgressRatio).
+    /// </summary>
+    private float ProgressAt(double songTime)
+    {
+        return InGameHudRules.ProgressRatio(songTime, lastNoteTime, judge != null && judge.AllJudged);
+    }
+
+    /// <summary>
+    /// 곡 끝 → 결과 (판정 뒤 곡 시간 waited, 일시정지 · 카운트다운 중에는 곡 시간이 멈춰 같이 멈춘다. 결과 대기 중에는 일시정지를 받지 않는다):
+    /// 진행 시계 반짝 · FC/AP 배너 시간을 맞추고, 0.4초 첫 프레임에 FC/AP 소리를 한 번 낸다 (배너가 처음 보이는 프레임과 같다).
+    /// 암전 로딩은 일반 2.5초 · FC/AP 3.5초 (열기 0.5초가 끝나는 3.0 · 4.0초에 씬이 바뀐다). 오버레이가 없거나 테스트 건너뛰기면 결과 시각에 바로 Load한다.
+    /// </summary>
+    private void UpdateEnd(double waited)
+    {
+        if (InGameEndTimeline.ShouldStartBanner(endClearType, waited, isClearBannerStarted))
         {
-            double waited = songTime - allJudgedSongTime;
-            if (!isFadeTried && waited >= GameConstants.Play.FadeStartSeconds) StartFadeToResult();
-            if (!isFinished && waited >= GameConstants.Play.ResultDelaySeconds) Finish();
+            isClearBannerStarted = true;
+            clearBannerStartedAfter = waited;
+            GameManager.Sound.PlayClear(endClearType);
+            Debug.Log($"[InGameScene] 곡 끝 연출 · 소리 시작: {endClearType}, 판정 뒤 곡 시간 {waited:0.000}초", this);
         }
+        canvas.SetEndTime((float)waited);
+
+        if (isFinished) return;
+        if (!isFadeTried && waited >= InGameEndTimeline.FadeStartSeconds(endClearType)) StartFadeToResult();
+        if (!isFinished && waited >= InGameEndTimeline.ResultDelaySeconds(endClearType)) Finish();
     }
 
     /// <summary>
@@ -984,10 +1025,10 @@ public class InGameScene : SceneBase
     }
 
     /// <summary>
-    /// 모든 노트 판정 뒤 2.5초: 암전 로딩으로 결과에 간다 (기획서 3-10). 결과 데이터는 지금 만든다 (이 뒤로 판정·점수는 바뀌지 않는다).
+    /// 모든 노트 판정 뒤 2.5초 (FC/AP 3.5초, InGameEndTimeline.FadeStartSeconds): 암전 로딩으로 결과에 간다 (기획서 3-10). 결과 데이터는 지금 만든다 (이 뒤로 판정·점수는 바뀌지 않는다).
     /// - 화면(ClearBanner · 판정 이펙트 · 라인 빛)은 열기 0.5초 동안 계속 갱신하고(isPlaying 유지), 입력만 막는다 (isFinished: 레인 키 · 키 칸 눌림 ·
     ///   배속 · 밝기 · F5 · 일시정지). ESC는 UIManager가 씬 로딩 중이라 무시한다. 노래는 열기 동안 암전 로딩이 줄이고 OnExit에서 멈춘다.
-    /// - 오버레이가 없거나 테스트 건너뛰기면 아무것도 하지 않고, 3초에 Finish()가 바로 Load한다.
+    /// - 오버레이가 없거나 테스트 건너뛰기면 아무것도 하지 않고, 결과 시각(3.0 · FC/AP 4.0초)에 Finish()가 바로 Load한다.
     /// </summary>
     private void StartFadeToResult()
     {
@@ -1134,9 +1175,9 @@ public class InGameScene : SceneBase
             LogIntroBlocked("ESC");
             return;
         }
-        if (canvas != null && canvas.IsClearPlaying)
+        if (isWaitingResult || (canvas != null && canvas.IsClearPlaying))
         {
-            Debug.Log($"[InGameScene] 곡 끝 연출 중 ESC 무시 (연출 {canvas.Banner.Elapsed:0.00}초)", this);
+            Debug.Log($"[InGameScene] 곡 끝 연출 중 ESC 무시 (판정 뒤 곡 시간 {(isWaitingResult ? GameManager.Sound.SongTime - allJudgedSongTime : 0):0.00}초, 배너 {(canvas != null && canvas.Banner != null ? canvas.Banner.Elapsed : 0f):0.00}초)", this);
             return;
         }
         RequestPauseWithSound("ESC", true);
@@ -1211,8 +1252,8 @@ public class InGameScene : SceneBase
         // 재개 카운트다운 중 ESC면 노래는 이미 멈춰 있다 (메뉴를 다시 여는 것이므로 소리는 같이 낸다)
         if (playSound) GameManager.Sound.PlayPause();
 
-        // 지금 곡 카드의 진행 시간은 열 때의 곡 시간으로 채운다
-        pausePopup.SetTime(GameManager.Sound.SongTime, song.Length);
+        // 지금 곡 카드의 진행 시간은 열 때의 곡 시간으로 채운다 (진행 바는 진행 시계와 같은 진행률)
+        pausePopup.SetTime(GameManager.Sound.SongTime, song.Length, ProgressAt(GameManager.Sound.SongTime));
         pausePopup.Open();
         Debug.Log($"[InGameScene] 일시정지 ({reason}{(wasCountingDown ? ", 카운트다운 중단" : "")}): 곡 시간 {GameManager.Sound.SongTime:0.###}초, " +
                   $"노래 정지 {GameManager.Sound.IsMusicPaused}, 남은 노트 {judge.TotalCount - judge.JudgedCount}개", this);

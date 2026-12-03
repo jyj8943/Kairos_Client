@@ -17,7 +17,7 @@ using UnityEngine.UI;
 public class ClearBannerTests
 {
     private const string ScenePath = "Assets/Scenes/InGameScene.unity";
-    private static readonly float[] ReportTimes = { 0.15f, 0.6f, 1.0f, 1.15f, 1.8f, 2.7f, 3.0f };
+    private static readonly float[] ReportTimes = { 0.15f, 0.6f, 1.0f, 1.15f, 1.8f, 2.4f, 2.7f, 3.1f, 3.6f };
 
     [Test]
     public void Select_ApFcNormalTestPlay()
@@ -47,7 +47,7 @@ public class ClearBannerTests
         const int n = 329;
 
         Assert.IsFalse(tl.Evaluate(-0.01f, n).Visible, "시작 전 숨김");
-        Assert.IsFalse(tl.Evaluate(3.0f, n).Visible, "3초에 숨김 (결과로)");
+        Assert.IsTrue(tl.Evaluate(3.6f, n).Visible, "끝 시각 없음: 결과 씬(연출 3.6초 = 판정 뒤 4.0초)까지 남음");
 
         Assert.AreEqual(0f, tl.Evaluate(0f, n).BandScaleY, 1e-4f);
         Assert.AreEqual(1f, tl.Evaluate(0.2f, n).BandScaleY, 1e-4f, "0.2초에 띠 다 펼침");
@@ -103,13 +103,29 @@ public class ClearBannerTests
         Assert.AreEqual(620f, tl.Evaluate(0.8f, n).PillarHeight, 1e-3f, "0.8초 기둥 620");
         Assert.AreEqual(1f, tl.Evaluate(0.4f, n).CapsuleAlpha, 1e-4f, "0.4초 캡슐 다 나타남");
 
-        ClearBannerFrame end = tl.Evaluate(2.9999f, n);
-        Assert.AreEqual(0f, end.RootAlpha, 1e-3f, "사라짐 끝 알파 0");
-        Assert.AreEqual(16f, end.LogoRise, 1e-2f, "글자 위로 16px");
-        Assert.AreEqual(16f, end.CapsuleRise, 1e-2f, "캡슐 위로 16px");
-        Assert.AreEqual(0.35f, end.PillarAlpha, 1e-3f, "기둥 35%");
-        Assert.AreEqual(0.4f, end.ComboAlpha, 1e-3f, "콤보 숫자 40%");
-        Assert.AreEqual(1f, tl.Evaluate(2.4f, n).RootAlpha, 1e-4f, "2.4초까지 그대로");
+        // 사라짐 없음 (12/3): 2.4초 뒤로도 전체 · 글자 · 시계 · 캡슐 알파 1, 기둥 · 콤보 그대로, 점선 원만 돈다
+        ClearBannerFrame at24 = tl.Evaluate(2.4f, n);
+        foreach (float t in new[] { 2.4f, 2.7f, 3.0f, 3.1f, 3.5f, 3.6f })
+        {
+            ClearBannerFrame f = tl.Evaluate(t, n);
+            Assert.IsTrue(f.Visible, $"{t}초 보임");
+            Assert.AreEqual(1f, f.RootAlpha, 1e-6f, $"{t}초 전체 알파 1");
+            Assert.AreEqual(1f, f.LogoAlpha, 1e-6f, $"{t}초 글자 알파 1");
+            Assert.AreEqual(1f, f.ClockAlpha, 1e-6f, $"{t}초 시계 알파 1");
+            Assert.AreEqual(1f, f.CapsuleAlpha, 1e-6f, $"{t}초 캡슐 알파 1");
+            Assert.AreEqual(1f, f.BandScaleY, 1e-6f, $"{t}초 띠 그대로");
+            Assert.AreEqual(at24.PillarAlpha, f.PillarAlpha, 1e-6f, $"{t}초 기둥 알파 = 2.4초 값");
+            Assert.AreEqual(at24.ComboAlpha, f.ComboAlpha, 1e-6f, $"{t}초 콤보 알파 = 2.4초 값");
+            Assert.AreEqual(at24.PillarHeight, f.PillarHeight, 1e-4f, $"{t}초 기둥 높이 그대로");
+            Assert.AreEqual(n, f.Count, $"{t}초 개수 그대로");
+            Assert.AreEqual(0f, f.MinuteAngle, 1e-4f, $"{t}초 분침 그대로");
+            Assert.AreEqual(20f * t, f.DashesAngle, 1e-3f, $"{t}초 점선 원만 계속 돈다");
+        }
+        Assert.AreEqual(1f, at24.PillarAlpha, 1e-6f, "기둥 흐려지지 않음 (예전 35%)");
+        Assert.AreEqual(1f, at24.ComboAlpha, 1e-6f, "콤보 흐려지지 않음 (예전 40%)");
+        Assert.AreEqual(3.1f, ClearBannerTimeline.SettleSeconds, 1e-5f, "알갱이 시작 최대 1.7 + 수명 최대 1.4");
+        Assert.AreEqual(0, tl.ActiveMoteCount(ClearBannerTimeline.SettleSeconds), "3.1초(판정 뒤 3.5초 = 암전 시작)에는 알갱이가 다 끝남");
+        Assert.Greater(tl.ActiveMoteCount(2.6f), 0, "2.4초 뒤에도 남은 알갱이는 자기 수명대로 끝까지 (중간에 끊지 않음)");
 
         // 빛 알갱이: 시드 고정이라 같은 값, 값 범위
         ClearMote[] a = ClearBannerTimeline.CreateMotes(ClearBannerTimeline.DefaultSeed);
@@ -200,8 +216,10 @@ public class ClearBannerTests
                 Assert.AreEqual(total.ToString(), Shown(banner.CountText), "1.0초 개수 = 전체");
             }
         }
-        Assert.IsFalse(banner.IsPlaying, "3.0초 끝");
-        Assert.AreEqual(0f, banner.GetComponent<CanvasGroup>().alpha, "3.0초 숨김");
+        Assert.IsTrue(banner.IsPlaying, "연출 3.6초(판정 뒤 4.0초)에도 남아 있음");
+        Assert.AreEqual(1f, banner.GetComponent<CanvasGroup>().alpha, "연출 3.6초 알파 1 (사라지지 않음)");
+        banner.SetTime(-0.1f);
+        Assert.AreEqual(0f, banner.GetComponent<CanvasGroup>().alpha, "배너 시간 0 미만(판정 뒤 0.4초 전)이면 숨김");
 
         // 캡슐 폭: 0.3~1.0초 동안 그대로
         banner.Play(type, total, total);
@@ -325,8 +343,8 @@ public class ClearBannerTests
             scene.OnBack();
             Assert.IsFalse(pause.gameObject.activeSelf, "연출 중 ESC → 일시정지 팝업 안 열림");
 
-            canvas.Banner.SetTime(3.0f);
-            Assert.IsFalse(canvas.IsClearPlaying, "3초 뒤 재생 끝");
+            canvas.Banner.SetTime(3.6f);
+            Assert.IsTrue(canvas.IsClearPlaying, "사라지지 않음: 결과 씬으로 바뀔 때까지 연출 중");
             Debug.Log("[ClearBannerTest] 연출 중(1.2초) ESC → '곡 끝 연출 중 ESC 무시' 로그, Popup_Pause 닫힌 채");
         }
         finally

@@ -36,8 +36,8 @@ public class InGameRedesignTests
         Assert.AreEqual(99, InGameHudRules.ClockPercent(0.999f), "끝나기 전에는 100이 되지 않는다 (내림)");
         Assert.AreEqual(25, InGameHudRules.ClockPercent(0.25f));
         Assert.AreEqual(-90f, InGameHudRules.ClockHandAngle(0.25f), 1e-4f, "0.25 = 3시");
-        // 진행률은 곡 시간 기준 그대로 (InGameHudRules.ProgressRatio)
-        Assert.AreEqual(37, InGameHudRules.ClockPercent(InGameHudRules.ProgressRatio(37.0, 100.0)));
+        // 진행률 = 곡 시간 ÷ 마지막 노트 시각 (InGameHudRules.ProgressRatio)
+        Assert.AreEqual(37, InGameHudRules.ClockPercent(InGameHudRules.ProgressRatio(37.0, 100.0, false)));
     }
 
     // ───── 2. FAST/SLOW 게이지 ─────

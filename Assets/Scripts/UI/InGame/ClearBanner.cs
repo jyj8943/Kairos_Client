@@ -12,7 +12,8 @@ using UnityEngine.UI;
 /// - Motes: Img_Mote × 30 (Image 풀, ParticleSystem 쓰지 않음)
 /// - 기어 쪽 라인 빛 기둥 Img_LanePillar × 4는 Canvas_InGame 맨 뒤(기어 위, 왼쪽 패널·콤보 아래)에 따로 있고 이 스크립트가 바꾼다.
 /// 흐름: Init()(Canvas_InGame.Init → InGameScene Init)에서 스프라이트를 Resources에서 읽고 숨긴다 →
-/// 모든 노트 판정 순간 InGameScene이 Play(종류, 개수, 전체) → 결과 대기 타이머와 같은 곡 시간(판정 뒤 지난 시간)으로 SetTime.
+/// 모든 노트 판정 순간 InGameScene이 Play(종류, 개수, 전체)로 준비(숨긴 채) → 결과 대기 타이머와 같은 곡 시간에서 0.4초를 뺀 값으로 SetTime
+/// (InGameEndTimeline.BannerTime: 진행 시계 반짝 0 ~ 0.4초 뒤에 보이기 시작한다. 0 미만이면 숨김). 연출은 사라지지 않고 결과 씬으로 바뀔 때까지 남는다 (12/3).
 /// 연출용 타이머는 따로 두지 않는다 (곡 시간이라 테스트 재생 배율에서도 비율이 맞다). 계산은 ClearBannerTimeline, 여기는 적용만 한다.
 /// 색은 UITheme(clearAllPerfect · clearFullCombo · clearCapsuleFill …)에서 Play 때 입힌다 (씬에 색을 직렬화하지 않는다).
 /// 빛(glow) 효과는 넣지 않는다 (빛 알갱이 · 빛 줄기 · 반짝임만).
@@ -92,6 +93,7 @@ public class ClearBanner : MonoBehaviour
     private int total;
     private int shownCount = -1;
     private float elapsed;
+    private bool hasStarted;
     private ClearColors colors;
     private Color labelStart;
     private Color labelEnd;
@@ -99,11 +101,14 @@ public class ClearBanner : MonoBehaviour
     /// <summary>지금 연출 종류 (None이면 숨김)</summary>
     public ClearType Type => type;
 
-    /// <summary>연출 재생 중이면 true (Play 뒤 3초 전까지). 이 동안 인게임 ESC(OnBack)는 무시한다</summary>
-    public bool IsPlaying => type != ClearType.None && elapsed < ClearBannerTimeline.TotalSeconds;
+    /// <summary>연출이 있으면 true (Play부터 결과 씬으로 바뀔 때까지, 사라지지 않는다). 이 동안 인게임 ESC(OnBack)는 무시한다</summary>
+    public bool IsPlaying => type != ClearType.None;
 
-    /// <summary>Play 뒤 지난 시간 (초, 곡 시간)</summary>
+    /// <summary>연출 시작 뒤 지난 시간 (초, 곡 시간). 아직 시작 전(반짝 중)이면 0</summary>
     public float Elapsed => elapsed;
+
+    /// <summary>연출이 처음 보인 뒤면 true (SetTime에 0 이상이 처음 들어온 순간)</summary>
+    public bool HasStarted => hasStarted;
 
     /// <summary>마지막으로 적용한 모습 (확인용)</summary>
     public ClearBannerFrame Frame { get; private set; } = ClearBannerTimeline.Hidden;
@@ -199,18 +204,20 @@ public class ClearBanner : MonoBehaviour
 
         type = ClearType.None;
         elapsed = 0f;
+        hasStarted = false;
         Apply(ClearBannerTimeline.Hidden);
     }
 
     /// <summary>
-    /// 연출을 시작한다 (모든 노트 판정 순간). count = AP면 PERFECT 수, FC면 최대 콤보 (끝에 보일 값), totalNotes = 캡슐의 전체.
-    /// None이면 숨긴 채로 둔다.
+    /// 연출을 준비한다 (모든 노트 판정 순간, 숨긴 채). 보이기 시작하는 것은 SetTime에 0 이상이 들어올 때 (판정 뒤 0.4초).
+    /// count = AP면 PERFECT 수, FC면 최대 콤보 (끝에 보일 값), totalNotes = 캡슐의 전체. None이면 숨긴 채로 둔다.
     /// </summary>
     public void Play(ClearType clearType, int count, int totalNotes)
     {
         if (group == null) CacheComponents();
         type = clearType;
         elapsed = 0f;
+        hasStarted = false;
         this.count = Mathf.Max(0, count);
         total = Mathf.Max(0, totalNotes);
         shownCount = -1;
@@ -259,15 +266,29 @@ public class ClearBanner : MonoBehaviour
         if (countText != null) countText.SetText(CountFormat, 0);
         if (capsuleRect != null) LayoutRebuilder.ForceRebuildLayoutImmediate(capsuleRect);
 
-        Debug.Log($"[ClearBanner] 연출 시작: {type}, {(ap ? "PERFECT" : "최대 콤보")} {this.count} / 전체 {total}, 개수 칸 폭 {ClearBannerRules.CountWidth(total):0}px", this);
-        Apply(timeline.Evaluate(0f, this.count));
+        Debug.Log($"[ClearBanner] 연출 준비: {type}, {(ap ? "PERFECT" : "최대 콤보")} {this.count} / 전체 {total}, 개수 칸 폭 {ClearBannerRules.CountWidth(total):0}px", this);
+        Apply(ClearBannerTimeline.Hidden);
     }
 
-    /// <summary>Play 뒤 지난 곡 시간(초)으로 연출을 맞춘다 (InGameScene의 결과 대기 타이머 값). 연출이 없으면 아무것도 하지 않는다</summary>
+    /// <summary>
+    /// 연출 시작 뒤 지난 곡 시간(초)으로 연출을 맞춘다 (= 결과 대기 시간 − 0.4, InGameEndTimeline.BannerTime). 0 미만이면 숨긴 채.
+    /// 연출이 없으면 아무것도 하지 않는다.
+    /// </summary>
     public void SetTime(float time)
     {
         if (type == ClearType.None) return;
-        elapsed = Mathf.Max(0f, time);
+        if (time < 0f || float.IsNaN(time))
+        {
+            elapsed = 0f;
+            Apply(ClearBannerTimeline.Hidden);
+            return;
+        }
+        elapsed = time;
+        if (!hasStarted)
+        {
+            hasStarted = true;
+            Debug.Log($"[ClearBanner] 연출 시작: {type}, 연출 시간 {elapsed:0.000}초", this);
+        }
         Apply(timeline.Evaluate(elapsed, count));
     }
 
@@ -319,7 +340,7 @@ public class ClearBanner : MonoBehaviour
 
         if (logo != null)
         {
-            logoRect.anchoredPosition = logoBase + new Vector2(f.LogoOffsetX, f.LogoRise);
+            logoRect.anchoredPosition = logoBase + new Vector2(f.LogoOffsetX, 0f);
             logoRect.localScale = new Vector3(f.LogoScale, f.LogoScale, 1f);
             logo.color = WithAlpha(Color.white, f.LogoAlpha);
             if (logoBright != null)
@@ -338,7 +359,7 @@ public class ClearBanner : MonoBehaviour
         if (capsule != null)
         {
             if (capsuleGroup != null) capsuleGroup.alpha = f.CapsuleAlpha;
-            capsuleRect.anchoredPosition = capsuleBase + new Vector2(0f, f.CapsuleRise);
+            capsuleRect.anchoredPosition = capsuleBase;
             if (f.Visible && f.Count != shownCount && countText != null)
             {
                 shownCount = f.Count;

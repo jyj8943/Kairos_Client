@@ -262,6 +262,16 @@ public class UITheme : ScriptableObject
     [Tooltip("메트로놈 펄스 흰 테두리 마름모 (Key_DiamondLine, 판정선 마름모에서 1.9배로 퍼지며 사라짐, 12/3 입장 연출)")]
     public Color judgeDiamondPulse = Color.white;
 
+    [Header("인게임 · 곡 끝 진행 시계 반짝 (12/3, 판정 뒤 0 ~ 0.4초)")]
+    [Tooltip("진행 호 빛 번짐 틴트 (Progress_Arc 사본에 곱한다. 흰색이면 호 이미지의 라인 색 그대로, 알파는 0.9p)")]
+    public Color inGameEndArcGlow = Color.white;
+    [Tooltip("퍼지는 링 (#3E9BE0, 반지름 96 → 140, 알파는 0.9 → 0)")]
+    public Color inGameEndRing = new Color32(0x3E, 0x9B, 0xE0, 0xFF);
+    [Tooltip("12시 네 갈래 별 (#8B7FD1, 크기 8 → 22 → 8)")]
+    public Color inGameEndStar = new Color32(0x8B, 0x7F, 0xD1, 0xFF);
+    [Tooltip("12시 흰 점 (지름 8)")]
+    public Color inGameEndDot = Color.white;
+
     [Header("인게임 · 판정 이펙트 R2 (11/20). 색 C = 판정별 색, 밝은 색 L = C와 흰색을 hitFxLightMix만큼 섞은 색. MISS는 이펙트 없음")]
     [Tooltip("PERFECT 이펙트 색 (#FFA698, 기어 PERFECT 그라데이션의 가운데)")]
     public Color hitFxPerfect = new Color32(0xFF, 0xA6, 0x98, 0xFF);

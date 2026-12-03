@@ -174,7 +174,9 @@ public class FadeLoadingPlayTests
         ClearType expectedType = kind == Case.AllPerfect ? ClearType.AllPerfect : kind == Case.FullCombo ? ClearType.FullCombo : ClearType.None;
         Assert.AreEqual(expectedType, banner.Type, kind + " 곡 끝 연출");
 
-        // 2.5초 전에는 아무것도 없다
+        // 암전 시각(일반 2.5 · FC/AP 3.5초) 전에는 아무것도 없다
+        double fadeAt = InGameEndTimeline.FadeStartSeconds(expectedType);
+        double resultAt = InGameEndTimeline.ResultDelaySeconds(expectedType);
         while (!GameManager.Scene.IsFadeLoading)
         {
             Assert.Less(Time.realtimeSinceStartup, deadline, "암전 시작 대기 시간 초과");
@@ -182,7 +184,7 @@ public class FadeLoadingPlayTests
             yield return null;
         }
         double fadeCalled = Time.unscaledTimeAsDouble - origin;
-        Assert.AreEqual(2.5, fadeCalled, 0.05, "모든 노트 판정 뒤 2.5초에 암전 시작");
+        Assert.AreEqual(fadeAt, fadeCalled, 0.05, $"모든 노트 판정 뒤 {fadeAt}초에 암전 시작");
         Assert.IsTrue(scene.IsFadingToResult);
         Assert.AreEqual(GameConstants.FadeLoading.MinSeconds, fade.MinSeconds, 1e-6, "결과로 가는 암전은 최소 0.2초 그대로 (재시작 0.4초가 남지 않음)");
         float speedBefore = layer.ScrollMultiplier;
@@ -263,8 +265,8 @@ public class FadeLoadingPlayTests
         double openStart = At("열기 시작"), openEnd = At("열기 끝"), exit = At(GameConstants.Scenes.InGame + " OnExit"),
             load = At(GameConstants.Scenes.Result + " 로드 시작"), init = At(GameConstants.Scenes.Result + " Init 끝"),
             closeBegin = At("닫기 시작"), closeEnd = At("닫기 끝"), enter = At(GameConstants.Scenes.Result + " OnEnter");
-        Assert.AreEqual(2.5, openStart, 0.06, "열기 시작 2.5초");
-        Assert.AreEqual(3.0, openEnd, 0.06, "열기 끝 3.0초");
+        Assert.AreEqual(fadeAt, openStart, 0.06, $"열기 시작 {fadeAt}초");
+        Assert.AreEqual(resultAt, openEnd, 0.06, $"열기 끝 {resultAt}초");
         Assert.LessOrEqual(openEnd, exit + 1e-6);
         Assert.LessOrEqual(exit, load + 1e-6);
         Assert.LessOrEqual(load, init + 1e-6);
@@ -281,7 +283,7 @@ public class FadeLoadingPlayTests
         Assert.IsFalse(GameManager.Sound.IsMusicSourcePlaying, "곡 음악은 멈춤");
 
         string bannerText = expectedType != ClearType.None
-            ? $" · ClearBanner 0.000초 시작 ~ {ClearBannerTimeline.TotalSeconds:0.000}초 끝 (열기 중 {bannerStart:0.000} → {bannerEnd:0.000}초까지 흐름)" : "";
+            ? $" · ClearBanner 판정 뒤 {scene.ClearBannerStartedAfter:0.000}초 시작, 알갱이 {ClearBannerTimeline.SettleSeconds:0.0}초에 멈춘 뒤 남음 (열기 중 연출 {bannerStart:0.000} → {bannerEnd:0.000}초까지 흐름, 알파 {banner.Frame.RootAlpha:0.00})" : "";
         LoadingFrameStats openFrames = null;
         foreach (LoadingFrameStats f in GameManager.Scene.LoadingFrames) if (f.Phase == fade.OpeningPhase) openFrames = f;
         string line = $"| {kind} | {fadeCalled:0.000} | {openStart:0.000} | {openEnd:0.000} / OnExit {exit:0.000} / 로드 {load:0.000} | {init:0.000} | {closeBegin:0.000} (열기 끝 +{closeBegin - openEnd:0.000}) | {closeEnd:0.000} | {enter:0.000} |{bannerText}" +
