@@ -3,7 +3,8 @@ using UnityEngine;
 
 /// <summary>
 /// 타이틀 씬 진입점. TitleScene.unity 루트의 "TitleScene" 오브젝트에 붙인다.
-/// - 타이틀 BGM: OnEnter에서 PlayBgm, OnExit에서 StopBgm(FadeOut).
+/// - 타이틀 BGM: OnEnter에서 PlayBgm. 곡 선택으로 로드를 시작한 프레임에 Canvas_Title이 StopBgm(Bgm.LeaveFadeOut 0.3초)으로 줄이기 시작하고 (12/3),
+///   OnExit의 StopBgm(FadeOut)은 안전장치 (이미 줄이는 중이면 짧은 쪽 유지).
 /// - 입장 연출 (11/30): 진입 데이터 TitleEntryData.playIntro가 true일 때만 (부트 후 첫 입장, Bootstrapper가 넘김). 데이터가 없으면(다른 씬에서 돌아옴) 연출 없이 끝 상태.
 ///   Init에서 0초 상태를 만들고 OnEnter(PlayBgm 뒤)에서 시작한다. 연출 중 ESC(OnBack)는 건너뛰기만 한다.
 /// </summary>
@@ -66,7 +67,7 @@ public class TitleScene : SceneBase
     }
 
     /// <summary>
-    /// 씬을 떠날 때(로딩 화면이 다 덮은 뒤) 타이틀 BGM을 줄이고, 입장 연출의 입력 구독을 끊는다.
+    /// 씬을 떠날 때(로딩 화면이 다 덮은 뒤) 입장 연출의 입력 구독을 끊는다. 타이틀 BGM은 누른 순간 이미 줄이는 중이면 그대로 이어지고, 아니면 여기서 줄인다 (안전장치).
     /// </summary>
     public override void OnExit()
     {

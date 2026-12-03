@@ -459,7 +459,19 @@ public class Canvas_Title : UIBase
     private void OnClickPlay()
     {
         if (GameManager.Scene.LoadWithLoading(GameConstants.Scenes.SongSelect, new SongSelectEntryData { chartType = ChartType.Official }))
-            SetMenuInteractable(false);
+            BeginLeave();
+    }
+
+    /// <summary>
+    /// 곡 선택으로 로드를 시작한 프레임에 부른다: 메뉴 버튼을 막고, 타이틀 BGM을 Bgm.LeaveFadeOut(0.3초)으로 줄이기 시작한다
+    /// (결과 · 곡 선택에서 떠날 때와 같게, 로딩 화면 동안 BGM이 남지 않게). TitleScene.OnExit의 StopBgm(FadeOut)은 안전장치.
+    /// </summary>
+    private void BeginLeave()
+    {
+        SetMenuInteractable(false);
+        if (!SoundManager.HasInstance) return;
+        GameManager.Sound.StopBgm(GameConstants.Bgm.LeaveFadeOut);
+        Debug.Log($"[Canvas_Title] 타이틀 BGM 줄이기 시작 ({GameConstants.Bgm.LeaveFadeOut}초, 프레임 {Time.frameCount})", this);
     }
 
     /// <summary>
@@ -476,7 +488,7 @@ public class Canvas_Title : UIBase
     private void OnClickEditor()
     {
         if (GameManager.Scene.LoadWithLoading(GameConstants.Scenes.SongSelect, new SongSelectEntryData { chartType = ChartType.Custom }))
-            SetMenuInteractable(false);
+            BeginLeave();
     }
 
     /// <summary>

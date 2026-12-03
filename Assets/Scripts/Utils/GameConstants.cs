@@ -1555,8 +1555,14 @@ public static class GameConstants
         /// <summary>씬에 들어올 때 페이드 인 (초, unscaled). 결과 BGM 첫 소리가 커서 "툭" 하지 않게 0부터 키운다</summary>
         public const float FadeIn = 0.3f;
 
-        /// <summary>씬을 떠날 때(OnExit, 로딩 화면이 다 덮은 뒤) 페이드 아웃 (초, unscaled). 다음 씬을 불러오는 동안 끝난다</summary>
+        /// <summary>씬을 떠날 때(OnExit, 로딩 화면이 다 덮은 뒤) 페이드 아웃 (초, unscaled). 다음 씬을 불러오는 동안 끝난다. 이미 LeaveFadeOut으로 줄이는 중이면 안전장치로만 남는다</summary>
         public const float FadeOut = 0.5f;
+
+        /// <summary>
+        /// 이동을 누른 순간 페이드 아웃 (초, unscaled): 결과 다시 하기(곡 로딩) · 돌아가기(일반 로딩)가 시작된 프레임에 줄이기 시작한다.
+        /// 곡 선택 → 곡 로딩의 미리 듣기 페이드 아웃(SongPreview.LeaveFadeOut)과 같은 값
+        /// </summary>
+        public const float LeaveFadeOut = SongPreview.LeaveFadeOut;
 
         /// <summary>
         /// 반복 크로스페이드 (초). 곡 끝 이만큼 전에 다른 소스로 처음부터 재생하고 등전력으로 섞는다

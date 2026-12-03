@@ -73,7 +73,7 @@ public static class BgmLoopRules
 /// BGM 시간표 (11/30, 타이틀 · 결과). SongPreviewSequencer처럼 소리를 내지 않는 일반 클래스다. SoundManager가 매 프레임 Tick(unscaledDeltaTime, 지금 소스 위치, 재생 중)을 부르고
 /// 돌려받은 명령과 소스별 계수(GetSourceGain)를 BGM AudioSource 두 개에 적용한다.
 /// - Play: 다른 곡이거나 쉬는 중이면 Restart (페이드 0부터 fadeIn초). 같은 곡이 재생 중이면 None (다시 시작하지 않음), 줄이는 중이었으면 그 자리에서 다시 키운다
-/// - Stop: fadeOut초 동안 줄인 뒤 StopAll (0 이하면 바로)
+/// - Stop: fadeOut초 동안 줄인 뒤 StopAll (0 이하면 바로). 이미 줄이는 중이면 지금 페이드 계수에서 이어 가고, 남은 속도는 두 시간 중 짧은 쪽 (다시 불러도 늘어나지 않는다)
 /// - 반복: 곡 끝 − LoopCrossfadeSeconds에 닿으면 다른 소스로 처음부터 재생(StartLoop)하고 등전력 크로스페이드, 끝나면 앞 소스 정지(StopInactive).
 ///   줄이는 중에는 반복을 시작하지 않는다. 시작 직후 소스가 아직 isPlaying이 아닌 프레임은 "끝남"으로 보지 않는다 (한 번이라도 소리를 낸 뒤 멈췄을 때만 바로 다음 반복)
 /// - Tick은 할당하지 않는다
@@ -156,6 +156,12 @@ public sealed class BgmSequencer
     {
         if (mode == Mode.Idle) return BgmCommand.None;
         if (fadeOut <= 0) return End();
+        if (mode == Mode.FadingOut)
+        {
+            // 이미 줄이는 중 (예: 결과에서 누른 순간 0.3초 → OnExit 안전장치 0.5초): 더 짧은 쪽을 유지한다
+            if (fadeOut < fadeSeconds) fadeSeconds = fadeOut;
+            return BgmCommand.None;
+        }
         mode = Mode.FadingOut;
         fadeTarget = 0f;
         fadeSeconds = fadeOut;

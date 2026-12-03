@@ -308,6 +308,8 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     /// <summary>지금 BGM (멈췄으면 null) · 재생 중이거나 줄이는 중이면 true · 페이드 계수 · 반복 횟수 · 지금 소스 번호 · 크로스페이드 중 (확인용)</summary>
     public AudioClip BgmClip => bgm.Clip;
     public bool IsBgmPlaying => bgm.IsActive;
+    /// <summary>BGM을 멈추려고 줄이는 중이면 true (확인용)</summary>
+    public bool IsBgmFadingOut => bgm.IsFadingOut;
     public float BgmFade => bgm.Fade;
     public int BgmLoopCount => bgm.LoopCount;
     public int BgmActiveIndex => bgm.ActiveIndex;

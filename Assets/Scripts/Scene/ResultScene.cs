@@ -14,6 +14,8 @@ using UnityEngine;
 ///   연출 중 Enter · Esc · F5 · 버튼 클릭은 건너뛰기만 한다 (TryConsumeSkip). 건너뛴 프레임의 다른 입력도 쓰지 않는다 (다시 눌러야 이동).
 /// - 효과음 (11/29): 랭크 도장 소리는 Canvas_Result.IntroCue(RankStamp)를 받아 낸다 (연출 없는 테스트 플레이 · 자동 테스트 결과는 신호가 없어 소리 없음).
 ///   건너뛰기 입력은 랭크 전이면 랭크 도장 소리만, 랭크 뒤면 클릭 소리. 이동 입력의 클릭 소리는 Canvas_Result가 낸다. 소리는 SoundManager(DontDestroy)라 씬을 떠나도 끊기지 않는다.
+/// - 결과 BGM (12/3): 다시 하기(InGameLauncher.Start) · 돌아가기(LoadWithLoading)가 시작된 그 프레임에 Bgm.LeaveFadeOut(0.3초)으로 줄이기 시작한다
+///   (곡 선택 → 곡 로딩의 미리 듣기와 같게, 로딩 화면 동안 BGM이 남지 않게). 시작에 실패하면 줄이지 않는다. OnExit의 StopBgm(FadeOut)은 안전장치.
 /// - 씬을 직접 실행하면(진입 데이터 없음) 인스펙터의 가짜 결과로 화면을 확인한다.
 /// </summary>
 public class ResultScene : SceneBase
@@ -151,7 +153,7 @@ public class ResultScene : SceneBase
     }
 
     /// <summary>
-    /// 씬을 떠나기 직전 입력 구독을 해제한다.
+    /// 씬을 떠나기 직전 입력 구독을 해제한다. BGM은 누른 순간 이미 줄이는 중이면 그대로 이어지고(BgmSequencer.Stop은 짧은 쪽 유지), 아니면 여기서 줄인다 (안전장치).
     /// </summary>
     public override void OnExit()
     {
@@ -181,8 +183,19 @@ public class ResultScene : SceneBase
         if (InGameLauncher.Start(result.retryEntry.CloneForRetry()))
         {
             if (SoundManager.HasInstance) GameManager.Sound.PlayRetry();
+            FadeOutBgmOnLeave();
             canvas.SetInteractable(false);
         }
+    }
+
+    /// <summary>
+    /// 이동(다시 하기 · 돌아가기)이 시작된 프레임에 결과 BGM을 줄이기 시작한다 (Bgm.LeaveFadeOut, 곡 선택 미리 듣기와 같은 0.3초).
+    /// </summary>
+    private void FadeOutBgmOnLeave()
+    {
+        if (!SoundManager.HasInstance) return;
+        GameManager.Sound.StopBgm(GameConstants.Bgm.LeaveFadeOut);
+        Debug.Log($"[ResultScene] 결과 BGM 줄이기 시작 ({GameConstants.Bgm.LeaveFadeOut}초, 프레임 {Time.frameCount})", this);
     }
 
     private void Return()
@@ -195,7 +208,10 @@ public class ResultScene : SceneBase
         }
 
         if (GameManager.Scene.LoadWithLoading(target.sceneName, target.sceneData))
+        {
+            FadeOutBgmOnLeave();
             canvas.SetInteractable(false);
+        }
     }
 
     /// <summary>

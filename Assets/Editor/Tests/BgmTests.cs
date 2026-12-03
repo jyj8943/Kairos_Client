@@ -228,6 +228,35 @@ public class BgmTests
     }
 
     [Test]
+    public void Sequencer_Stop_WhileFadingOut_KeepsShorter()
+    {
+        BgmSequencer s = new BgmSequencer();
+        AudioClip a = Clip("a", 120);
+        s.Play(a, 120, 0);
+        double pos = 0;
+        Run(s, ref pos, 1);
+
+        // 누른 순간 0.3초 → 0.15초 뒤 OnExit 안전장치 0.5초: 0.3초 속도 그대로, 남은 0.15초 뒤 StopAll
+        s.Stop(GameConstants.Bgm.LeaveFadeOut);
+        Run(s, ref pos, 0.15);
+        Assert.AreEqual(0.5f, s.Fade, 0.03f, "0.3초 중 절반");
+        Assert.AreEqual(BgmCommand.None, s.Stop(GameConstants.Bgm.FadeOut), "줄이는 중 Stop은 이어 감");
+        Assert.IsTrue(s.IsFadingOut);
+        Assert.AreEqual(0.5f, s.Fade, 1e-6f, "계수가 되돌아가지 않음");
+        List<BgmCommand> end = Run(s, ref pos, 0.17);
+        CollectionAssert.AreEqual(new[] { BgmCommand.StopAll }, end, "처음 Stop 뒤 0.3초 남짓에 끝 (0.5초로 늘어나지 않음)");
+
+        // 반대로 0.5초 중 더 짧은 0.3초가 오면 짧은 쪽으로
+        s.Play(a, 120, 0);
+        s.Stop(GameConstants.Bgm.FadeOut);
+        Run(s, ref pos, 0.25);
+        Assert.AreEqual(0.5f, s.Fade, 0.03f);
+        s.Stop(GameConstants.Bgm.LeaveFadeOut);
+        end = Run(s, ref pos, 0.17);
+        CollectionAssert.AreEqual(new[] { BgmCommand.StopAll }, end, "남은 절반을 0.3초 속도로 (0.15초)");
+    }
+
+    [Test]
     public void Sequencer_NoLoopWhileFadingOut()
     {
         BgmSequencer s = new BgmSequencer();
@@ -308,6 +337,8 @@ public class BgmTests
         Assert.AreEqual("Sound/BGM/Result_Theme", GameConstants.Bgm.ResultPath);
         Assert.AreEqual(0.3f, GameConstants.Bgm.FadeIn);
         Assert.AreEqual(0.5f, GameConstants.Bgm.FadeOut);
+        Assert.AreEqual(GameConstants.SongPreview.LeaveFadeOut, GameConstants.Bgm.LeaveFadeOut, "곡 선택 미리 듣기와 같은 값");
+        Assert.AreEqual(0.3f, GameConstants.Bgm.LeaveFadeOut);
         Assert.AreEqual(2.0f, GameConstants.Bgm.LoopCrossfadeSeconds);
         Assert.AreEqual(0.6f, GameConstants.Bgm.Volume);
     }
