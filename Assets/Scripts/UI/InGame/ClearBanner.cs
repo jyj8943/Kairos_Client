@@ -7,16 +7,17 @@ using UnityEngine.UI;
 /// Canvas_InGame 위쪽 맨 앞 "ClearBanner"(빈 루트 + CanvasGroup)에 붙인다. 자식:
 /// - Img_Flash(화면 반짝임) · Img_BandBg(띠 y 320~760) · Img_BandLineTop/Bottom(위아래 3px 선)
 /// - Clock(가운데 (960, 540), CanvasGroup): Img_ClockDashes · Img_ClockFace · Img_ClockHighlight · Img_ClockBurst · Img_MinuteHand · Img_HourHand · Img_ClockCenter · Img_ClockTopDot
+/// - Ripples(정렬용, 가운데 (960, 540)): Img_Ripple × 3 — 시간의 파문 고리 (UIRingGraphic: 이미지 없이 코드로 그려 반지름과 상관없이 두께를 정한다, 판정 색 한 줄 · 두께 3 → 1).
+///   시계 다음 · 글자 앞에 그려서 시계 위, 글자 · 캡슐 아래. 띠는 마스크가 없어 띠 위아래 선 밖으로도 그대로 퍼진다
 /// - Img_ClearLogo(글자, Mask) └ Img_LogoBright(12시 강조 때 흰색 덧칠 = 밝기 +45%p) · Img_LogoShine(빛 줄기)
 /// - Img_CountCapsule(HorizontalLayoutGroup + ContentSizeFitter, CanvasGroup): Img_CapsuleLine · Txt_CountLabel · Txt_Count · Txt_CountTotal
-/// - Motes: Img_Mote × 30 (Image 풀, ParticleSystem 쓰지 않음)
 /// - 기어 쪽 라인 빛 기둥 Img_LanePillar × 4는 Canvas_InGame 맨 뒤(기어 위, 왼쪽 패널·콤보 아래)에 따로 있고 이 스크립트가 바꾼다.
 /// 흐름: Init()(Canvas_InGame.Init → InGameScene Init)에서 스프라이트를 Resources에서 읽고 숨긴다 →
-/// 모든 노트 판정 순간 InGameScene이 Play(종류, 개수, 전체)로 준비(숨긴 채) → 결과 대기 타이머와 같은 곡 시간에서 0.4초를 뺀 값으로 SetTime
-/// (InGameEndTimeline.BannerTime: 진행 시계 반짝 0 ~ 0.4초 뒤에 보이기 시작한다. 0 미만이면 숨김). 연출은 사라지지 않고 결과 씬으로 바뀔 때까지 남는다 (12/3).
+/// 모든 노트 판정 순간 InGameScene이 Play(종류, 개수, 전체)로 준비 → 같은 프레임부터 결과 대기 타이머와 같은 곡 시간으로 SetTime
+/// (InGameEndTimeline.BannerTime: 판정 순간 0초부터 보인다. 진행 시계 반짝은 하지 않는다. 0 미만이면 숨김). 연출은 사라지지 않고 결과 씬으로 바뀔 때까지 남는다 (12/3).
 /// 연출용 타이머는 따로 두지 않는다 (곡 시간이라 테스트 재생 배율에서도 비율이 맞다). 계산은 ClearBannerTimeline, 여기는 적용만 한다.
 /// 색은 UITheme(clearAllPerfect · clearFullCombo · clearCapsuleFill …)에서 Play 때 입힌다 (씬에 색을 직렬화하지 않는다).
-/// 빛(glow) 효과는 넣지 않는다 (빛 알갱이 · 빛 줄기 · 반짝임만).
+/// 빛(glow) 효과는 넣지 않는다 (시간의 파문 · 빛 줄기 · 반짝임만).
 /// </summary>
 [RequireComponent(typeof(CanvasGroup))]
 public class ClearBanner : MonoBehaviour
@@ -69,8 +70,10 @@ public class ClearBanner : MonoBehaviour
     [SerializeField] private LayoutElement countLayout;
     [SerializeField] private TMP_Text countTotal;
 
-    [Header("빛 알갱이 (Motes/Img_Mote × 30) · 라인 빛 기둥 (Img_LanePillar × 4)")]
-    [SerializeField] private Image[] motes;
+    [Header("시간의 파문 (Ripples/Img_Ripple × 3)")]
+    [SerializeField] private UIRingGraphic[] ripples;
+
+    [Header("라인 빛 기둥 (Img_LanePillar × 4)")]
     [SerializeField] private Image[] lanePillars;
 
     private readonly ClearBannerTimeline timeline = new ClearBannerTimeline();
@@ -116,8 +119,11 @@ public class ClearBanner : MonoBehaviour
     /// <summary>시간표 (확인용)</summary>
     public ClearBannerTimeline Timeline => timeline;
 
-    /// <summary>지금 보이는 알갱이 수 (확인용)</summary>
-    public int ActiveMoteCount { get; private set; }
+    /// <summary>지금 보이는 고리 수 (확인용)</summary>
+    public int ActiveRippleCount { get; private set; }
+
+    /// <summary>고리 Graphic (확인용)</summary>
+    public UIRingGraphic[] Ripples => ripples;
 
     /// <summary>확인용 참조</summary>
     public RectTransform CapsuleRect => capsuleRect;
@@ -186,7 +192,6 @@ public class ClearBanner : MonoBehaviour
         SetSprite(capsuleLine, Load("Capsule_Line"));
         Sprite pillar = Load("Lane_Pillar");
         if (lanePillars != null) foreach (Image p in lanePillars) SetSprite(p, pillar);
-        if (motes != null) foreach (Image m in motes) SetSprite(m, dot);
 
         UITheme theme = UITheme.Current;
         if (bandBg != null) bandBg.color = theme.clearImageTint;
@@ -209,7 +214,7 @@ public class ClearBanner : MonoBehaviour
     }
 
     /// <summary>
-    /// 연출을 준비한다 (모든 노트 판정 순간, 숨긴 채). 보이기 시작하는 것은 SetTime에 0 이상이 들어올 때 (판정 뒤 0.4초).
+    /// 연출을 준비한다 (모든 노트 판정 순간, 숨긴 채). 보이기 시작하는 것은 SetTime에 0 이상이 들어올 때 (같은 프레임, 판정 뒤 0초).
     /// count = AP면 PERFECT 수, FC면 최대 콤보 (끝에 보일 값), totalNotes = 캡슐의 전체. None이면 숨긴 채로 둔다.
     /// </summary>
     public void Play(ClearType clearType, int count, int totalNotes)
@@ -246,13 +251,6 @@ public class ClearBanner : MonoBehaviour
         Paint(clockCenter, colors.clock);
         Paint(capsuleLine, colors.capsuleLine);
 
-        if (motes != null)
-        {
-            ClearMote[] data = timeline.Motes;
-            for (int i = 0; i < motes.Length && i < data.Length; i++)
-                motes[i].rectTransform.sizeDelta = new Vector2(data[i].Size, data[i].Size);
-        }
-
         labelStart = colors.labelStart;
         labelEnd = colors.labelEnd;
         if (countLabel != null)
@@ -271,7 +269,7 @@ public class ClearBanner : MonoBehaviour
     }
 
     /// <summary>
-    /// 연출 시작 뒤 지난 곡 시간(초)으로 연출을 맞춘다 (= 결과 대기 시간 − 0.4, InGameEndTimeline.BannerTime). 0 미만이면 숨긴 채.
+    /// 연출 시작 뒤 지난 곡 시간(초)으로 연출을 맞춘다 (= 결과 대기 시간 그대로, InGameEndTimeline.BannerTime). 0 미만이면 숨긴 채.
     /// 연출이 없으면 아무것도 하지 않는다.
     /// </summary>
     public void SetTime(float time)
@@ -367,25 +365,7 @@ public class ClearBanner : MonoBehaviour
             }
         }
 
-        int active = 0;
-        if (motes != null)
-        {
-            Color moteColor = colors != null ? colors.mote : Color.white;
-            ClearMote[] data = timeline.Motes;
-            for (int i = 0; i < motes.Length; i++)
-            {
-                float alpha = 0f;
-                Vector2 pos = Vector2.zero;
-                if (f.Visible && i < data.Length) alpha = timeline.MoteAt(i, elapsed, out pos);
-                bool on = alpha > 0f;
-                motes[i].enabled = on;
-                if (!on) continue;
-                active++;
-                motes[i].rectTransform.anchoredPosition = pos;
-                motes[i].color = WithAlpha(data[i].White ? Color.white : moteColor, alpha);
-            }
-        }
-        ActiveMoteCount = active;
+        ApplyRipples(f.Visible);
 
         if (lanePillars != null)
         {
@@ -400,6 +380,34 @@ public class ClearBanner : MonoBehaviour
                 p.color = WithAlpha(colors.pillar, colors.pillar.a * f.PillarAlpha);
             }
         }
+    }
+
+    /// <summary>
+    /// 시간의 파문 고리를 적용한다 (계산은 ClearBannerTimeline.RippleAt). 반지름 · 두께(3 → 1)는 UIRingGraphic에 그대로 넘기고,
+    /// 색은 UITheme ripple. 시작 전 · 끝난 뒤는 끈다
+    /// </summary>
+    private void ApplyRipples(bool visible)
+    {
+        int active = 0;
+        Color rippleColor = colors != null ? colors.ripple : Color.white;
+        int n = ripples != null ? ripples.Length : 0;
+        for (int i = 0; i < n; i++)
+        {
+            ClearRipple r = visible ? ClearBannerTimeline.RippleAt(i, elapsed) : default;
+            if (r.Visible) active++;
+            ApplyRing(ripples[i], r.Visible, r.Radius, r.Thickness, WithAlpha(rippleColor, r.Alpha));
+        }
+        ActiveRippleCount = active;
+    }
+
+    /// <summary>고리 하나를 켜고 끄며, 켜면 반지름 · 두께 · 색을 입힌다 (값이 같으면 Graphic이 메시를 다시 만들지 않는다)</summary>
+    private static void ApplyRing(UIRingGraphic ring, bool on, float radius, float thickness, Color color)
+    {
+        if (ring == null) return;
+        if (ring.enabled != on) ring.enabled = on;
+        if (!on) return;
+        ring.SetRing(radius, thickness);
+        ring.color = color;
     }
 
     /// <summary>

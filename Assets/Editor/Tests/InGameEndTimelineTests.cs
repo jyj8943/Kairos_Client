@@ -157,31 +157,42 @@ public class InGameEndTimelineTests
     }
 
     [Test]
-    public void Banner_TimeOffset04_StartOnce()
+    public void Banner_ClearStartsAtJudge_WithFlash_StartOnce()
     {
-        Assert.AreEqual(-0.4f, InGameEndTimeline.BannerTime(0.0), 1e-6f, "판정 순간 배너 −0.4 (숨김)");
-        Assert.AreEqual(0f, InGameEndTimeline.BannerTime(0.4), 1e-6f, "0.4초에 배너 0");
-        Assert.AreEqual(1.0f, InGameEndTimeline.BannerTime(1.4), 1e-6f, "판정 뒤 1.4초 = 배너 1.0초 (12시 강조)");
-        Assert.AreEqual(3.1f, InGameEndTimeline.BannerTime(3.5), 1e-6f, "암전 시작 = 배너 3.1초");
+        // 종류별: 반짝은 모든 종류 0초부터, FC/AP는 같은 0초에 배너 · 소리도 시작 (반짝과 배너가 0 ~ 0.4초 겹침)
+        foreach (float t in new[] { 0f, 0.1f, 0.2f, 0.39f })
+        {
+            Assert.IsTrue(InGameEndTimeline.EvaluateFlash(t).Visible, $"{t}초 반짝 중");
+            Assert.GreaterOrEqual(InGameEndTimeline.BannerTime(ClearType.AllPerfect, t), 0f, $"{t}초 AP 배너도 보이는 시간");
+        }
 
-        Assert.IsFalse(InGameEndTimeline.ShouldStartBanner(ClearType.AllPerfect, 0.0, false), "판정 순간 소리 없음");
-        Assert.IsFalse(InGameEndTimeline.ShouldStartBanner(ClearType.AllPerfect, 0.399, false), "0.4초 전 없음");
-        Assert.IsTrue(InGameEndTimeline.ShouldStartBanner(ClearType.AllPerfect, 0.4, false), "0.4초에 시작");
-        Assert.IsTrue(InGameEndTimeline.ShouldStartBanner(ClearType.FullCombo, 0.43, false), "0.4초를 넘긴 첫 프레임");
+        Assert.AreEqual(0f, InGameEndTimeline.BannerTime(ClearType.AllPerfect, 0.0), 1e-6f, "판정 순간 배너 0초");
+        Assert.AreEqual(1.0f, InGameEndTimeline.BannerTime(ClearType.AllPerfect, 1.0), 1e-6f, "판정 뒤 1.0초 = 배너 1.0초 (12시 강조 = AP 소리 철컥)");
+        Assert.AreEqual(3.1f, InGameEndTimeline.BannerTime(ClearType.FullCombo, 3.1), 1e-6f, "판정 뒤 3.1초 = 연출 멈춤");
+        Assert.Less(InGameEndTimeline.BannerTime(ClearType.None, 1.0), 0f, "배너 없는 종류는 숨김 (0 미만)");
+
+        Assert.IsTrue(InGameEndTimeline.ShouldStartBanner(ClearType.AllPerfect, 0.0, false), "판정 순간 배너 · 소리");
+        Assert.IsTrue(InGameEndTimeline.ShouldStartBanner(ClearType.FullCombo, 0.0, false));
         Assert.IsFalse(InGameEndTimeline.ShouldStartBanner(ClearType.FullCombo, 0.5, true), "한 번만");
-        Assert.IsFalse(InGameEndTimeline.ShouldStartBanner(ClearType.None, 0.5, false), "일반은 배너 · 소리 없음");
+        Assert.IsFalse(InGameEndTimeline.ShouldStartBanner(ClearType.None, 0.0, false), "일반은 배너 · 소리 없음");
+        Assert.IsFalse(InGameEndTimeline.ShouldStartBanner(ClearType.AllPerfect, -0.01, false), "판정 전 없음");
 
-        // 곡 시간이 0.3초에서 멈췄다(가정) 이어져도 0.4초에 한 번만
         int starts = 0;
         bool started = false;
-        foreach (double w in new[] { 0.0, 0.1, 0.3, 0.3, 0.3, 0.35, 0.41, 0.42, 1.0, 3.9 })
+        foreach (double w in new[] { 0.0, 0.0, 0.1, 0.4, 1.0, 3.9 })
         {
             if (!InGameEndTimeline.ShouldStartBanner(ClearType.AllPerfect, w, started)) continue;
             started = true;
             starts++;
-            Assert.AreEqual(0.41, w, 1e-9, "0.4초를 넘긴 첫 값");
+            Assert.AreEqual(0.0, w, 1e-9, "판정 순간 첫 값");
         }
         Assert.AreEqual(1, starts, "한 번만");
-        Debug.Log("[InGameEndTest] 배너 시간 = 판정 뒤 곡 시간 − 0.4 (0.0 → −0.4 숨김, 0.4 → 0, 1.4 → 1.0 12시 강조, 3.5 → 3.1 암전 시작), 배너 · 소리는 0.4초를 넘긴 첫 프레임 한 번");
+
+        // 연출 멈춤(3.1) ~ 암전(3.5) 틈
+        double settle = ClearBannerTimeline.SettleSeconds;
+        double fade = InGameEndTimeline.FadeStartSeconds(ClearType.AllPerfect);
+        Assert.AreEqual(0.4, fade - settle, 1e-5, "연출 멈춤 3.1초 → 암전 3.5초 사이 0.4초 정지");
+        Debug.Log($"[InGameEndTest] 종류별: 모든 종류 반짝 0 ~ {GameConstants.InGameEnd.FlashSeconds}초 / 일반 · 테스트 · 자동 = 배너 없음 · 암전 {InGameEndTimeline.FadeStartSeconds(ClearType.None)} → 결과 {InGameEndTimeline.ResultDelaySeconds(ClearType.None)}초 / " +
+                  $"FC · AP = 반짝과 같이 배너 · 소리 판정 0초 (배너 시간 = 판정 뒤 곡 시간) · 연출 멈춤 {settle:0.0}초 · 암전 {fade} → 결과 {InGameEndTimeline.ResultDelaySeconds(ClearType.AllPerfect)}초 (멈춘 채 {fade - settle:0.0}초)");
     }
 }

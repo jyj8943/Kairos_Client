@@ -11,8 +11,8 @@ using UnityEngine.TestTools;
 /// 테스트 안에서 만든 노트 5개짜리 채보를 끝까지 친다. 시각은 모두 판정 뒤 곡 시간(Canvas_InGame.EndWaited = InGameScene 결과 대기 시간).
 /// - E1 일반 (마지막 롱노트를 놓침): 진행률 기준 = 롱노트 끝 시각, 판정 전 단조 증가 · 판정 순간 1, 일시정지 진행 바 = 진행 시계, 반짝 0 ~ 0.4초 값,
 ///   반짝 중 ESC 무시, 배너 · 소리 없음, 암전 시도 2.5초 · 결과 3.0초
-/// - E2 FULL COMBO (마지막 노트를 60ms 일찍 쳐 GREAT): 일찍 쳐도 판정 순간 진행률 1, 배너 · 소리 0.4초 (판정 순간 소리 없음),
-///   배너 2.4 · 3.0 · 3.5초 알파 1 · 점선 원만 회전, 암전 시도 3.5초 · 결과 4.0초
+/// - E2 FULL COMBO (마지막 노트를 60ms 일찍 쳐 GREAT): 일찍 쳐도 판정 순간 진행률 1, 반짝 0 ~ 0.4초(배너 뒤), 배너 · 소리 판정 순간(0초) 같은 프레임,
+///   파문 고리 한 줄 · 두께 3 → 1, 3.1초 뒤 고리 0개, 배너 2.4 · 3.0 · 3.5초 알파 1 · 점선 원만 회전, 암전 시도 3.5초 · 결과 4.0초
 /// - E3 ALL PERFECT: E2와 같은 흐름 (AP 소리)
 /// - E4 자동 플레이(테스트 플레이): 반짝은 하고 배너 · 소리 없이 일반 시간 (3.0초)
 /// </summary>
@@ -24,6 +24,8 @@ public class InGameEndPlayTests
 
     private static readonly float[] FlashReportTimes = { 0f, 0.1f, 0.2f, 0.4f };
     private static readonly float[] BannerReportTimes = { 2.4f, 3.0f, 3.5f };
+    /// <summary>시간의 파문 로그 시각 (배너 시간: 고리 시작 1.1 · 1.6 · 2.1, 끝 2.6 · 3.1)</summary>
+    private static readonly float[] RippleReportTimes = { 1.1f, 1.6f, 2.1f, 2.6f, 3.1f };
 
     [UnitySetUp]
     public IEnumerator SetUp()
@@ -113,7 +115,27 @@ public class InGameEndPlayTests
         public float ClockAlpha;
         public float CapsuleAlpha;
         public float DashesAngle;
+        public int Ripples;
+        public float RippleRadius;
+        public float RippleThickness;
+        public float RippleAlpha;
         public int ClearSounds;
+    }
+
+    /// <summary>켜진 첫 고리의 반지름 (px)과 두께 · 알파 (없으면 0)</summary>
+    private static float FirstOn(UIRingGraphic[] rings, out float thickness, out float alpha)
+    {
+        thickness = 0f;
+        alpha = 0f;
+        if (rings == null) return 0f;
+        foreach (UIRingGraphic ring in rings)
+        {
+            if (ring == null || !ring.enabled) continue;
+            thickness = ring.Thickness;
+            alpha = ring.color.a;
+            return ring.Radius;
+        }
+        return 0f;
     }
 
     private static Sample Nearest(List<Sample> samples, float waited)
@@ -230,8 +252,8 @@ public class InGameEndPlayTests
             yield return null;
         }
 
-        // 판정 순간: 소리 없음 (FC/AP 소리는 0.4초)
-        Assert.AreEqual(soundsBefore, GameManager.Sound.ClearPlayCount, "판정 순간 FC/AP 소리 없음");
+        // 마지막 노트를 누른 직후(씬의 판정 처리 전): 아직 소리 없음. FC/AP 소리는 씬이 모든 판정을 처리하는 프레임(판정 뒤 0초)에 난다
+        Assert.AreEqual(soundsBefore, GameManager.Sound.ClearPlayCount, "씬 판정 처리 전 FC/AP 소리 없음");
         ClearType expected = kind == Case.AllPerfect ? ClearType.AllPerfect : kind == Case.FullCombo ? ClearType.FullCombo : ClearType.None;
         if (kind != Case.FullCombo && kind != Case.AllPerfect)
             log.AppendLine($"판정 순간 진행률 1 (판정 곡 시간 {GameManager.Sound.SongTime:0.000}초)");
@@ -271,6 +293,10 @@ public class InGameEndPlayTests
                 ClockAlpha = banner.Frame.ClockAlpha,
                 CapsuleAlpha = banner.Frame.CapsuleAlpha,
                 DashesAngle = banner.Frame.DashesAngle,
+                Ripples = banner.ActiveRippleCount,
+                RippleRadius = FirstOn(banner.Ripples, out float rippleThickness, out float rippleAlpha),
+                RippleThickness = rippleThickness,
+                RippleAlpha = rippleAlpha,
                 ClearSounds = GameManager.Sound.ClearPlayCount - soundsBefore
             };
             samples.Add(s);
@@ -285,6 +311,10 @@ public class InGameEndPlayTests
                 Assert.AreEqual("100%", s.PercentText, "판정 뒤 100%");
             }
             else Assert.AreEqual(1f, s.PercentScale, 1e-6f, "반짝 밖 100% 원래 크기");
+
+            // 시간의 파문: 켜진 고리 수 = 순수 함수 (배너 시간 기준), 배너 없으면 0
+            Assert.AreEqual(s.BannerVisible ? ClearBannerTimeline.ActiveRippleCount(s.BannerTime) : 0, s.Ripples, $"배너 {s.BannerTime:0.000}초 고리 수");
+            if (s.Ripples > 0) Assert.That(s.RippleThickness, Is.InRange(ClearBannerTimeline.RippleEndThickness, ClearBannerTimeline.RippleStartThickness), "고리 두께 3 → 1");
 
             if (s.ClearSounds > soundCount)
             {
@@ -315,8 +345,19 @@ public class InGameEndPlayTests
             log.AppendLine($"{t:0.0} | {s.Waited:0.000} | {s.Flash.Pulse:0.000} | {s.Flash.GlowAlpha:0.000} | {s.Flash.RingRadius:0.0} · {s.Flash.RingAlpha:0.000} · {s.RingSize:0.0}px | " +
                            $"{s.Flash.StarSize:0.0} · {s.StarLength:0.0}px | {s.DotAlpha:0.000} | {s.PercentScale:0.000} · {s.PercentText}{(s.Flash.Visible ? "" : " (끝)")}");
         }
-        Assert.IsTrue(samples.Exists(x => x.Flash.Visible && x.Flash.Pulse > 0.9f), "반짝 최고점 근처 프레임");
+        Assert.IsTrue(samples.Exists(x => x.Flash.Visible && x.Flash.Pulse > 0.9f), "반짝 최고점 근처 프레임 (모든 종류)");
         Assert.IsFalse(Nearest(samples, 0.45f).Flash.Visible, "0.4초 뒤 반짝 끝");
+        if (InGameEndTimeline.HasBanner(expected))
+        {
+            // FC/AP: 반짝과 배너가 같은 프레임에 같이 보이고, 배너가 시계 카드보다 나중(위)에 그려져 반짝은 배너 뒤
+            int together = samples.FindAll(x => x.Flash.Visible && x.BannerVisible).Count;
+            Assert.Greater(together, 0, "FC/AP 반짝 중 배너도 보임");
+            Assert.IsTrue(samples[0].Flash.Visible && samples[0].BannerVisible, "판정 순간 첫 프레임에 반짝 · 배너 같이 시작");
+            Transform bannerT = banner.transform, clockT = canvas.EndFlashRing.transform;
+            while (clockT.parent != bannerT.parent) clockT = clockT.parent;
+            Assert.Greater(bannerT.GetSiblingIndex(), clockT.GetSiblingIndex(), "배너가 시계 카드 위 (반짝은 배너 뒤)");
+            log.AppendLine($"FC/AP: 반짝 · 배너 같이 보인 프레임 {together}개, 그리는 순서 {clockT.name}[{clockT.GetSiblingIndex()}] → ClearBanner[{bannerT.GetSiblingIndex()}] (반짝은 배너 뒤)");
+        }
 
         // 배너 · 소리 · 암전 · 결과
         double fadeAt = InGameEndTimeline.FadeStartSeconds(expected);
@@ -328,12 +369,26 @@ public class InGameEndPlayTests
         {
             Assert.AreEqual(1, soundCount, "FC/AP 소리 한 번");
             Assert.AreEqual(expected, GameManager.Sound.LastClearSfxType);
-            Assert.That(scene.ClearBannerStartedAfter, Is.InRange(0.4, 0.45), "배너 · 소리 = 판정 뒤 0.4초를 넘긴 첫 프레임");
+            Assert.AreEqual(0.0, scene.ClearBannerStartedAfter, 1e-9, "배너 · 소리 = 판정 순간 프레임 (판정 뒤 0초)");
             Assert.AreEqual((float)scene.ClearBannerStartedAfter, soundAt, 1e-4f, "소리와 배너 시작이 같은 프레임");
             Assert.IsTrue(bannerHiddenBeforeSound, "소리 전에는 배너 숨김");
             Sample first = samples.Find(x => x.BannerVisible);
-            Assert.AreEqual(first.Waited - GameConstants.InGameEnd.BannerDelaySeconds, first.BannerTime, 1e-4f, "배너 시간 = 판정 뒤 − 0.4");
+            Assert.AreEqual(first.Waited, first.BannerTime, 1e-4f, "배너 시간 = 판정 뒤 곡 시간 그대로");
+            Assert.AreEqual(0f, first.Waited, 1e-6f, "배너가 처음 보인 프레임 = 판정 뒤 0초");
             log.AppendLine($"배너 · 소리 시작: 판정 뒤 {scene.ClearBannerStartedAfter:0.000}초 (배너 처음 보인 프레임 {first.Waited:0.000}초, 배너 시간 {first.BannerTime:0.000}초), 소리 {soundCount}번 ({GameManager.Sound.LastClearSfxType})");
+
+            log.AppendLine("시간의 파문 (배너 시간 가장 가까운 프레임): 목표 | 프레임 (판정 뒤) | 켜진 고리 | 맨 앞 켜진 고리 반지름 · 두께 · 알파");
+            foreach (float t in RippleReportTimes)
+            {
+                Sample s = NearestBanner(samples, t);
+                log.AppendLine($"{t:0.0} | {s.BannerTime:0.000} ({s.Waited:0.000}) | {s.Ripples} | {(s.Ripples > 0 ? $"{s.RippleRadius:0.0} · {s.RippleThickness:0.00}px · {s.RippleAlpha:0.000}" : "없음")}");
+            }
+            Assert.IsTrue(samples.Exists(x => x.BannerVisible && x.Ripples > 0), "고리가 켜진 프레임");
+            List<Sample> settled = samples.FindAll(x => x.BannerVisible && x.BannerTime >= ClearBannerTimeline.SettleSeconds);
+            Assert.Greater(settled.Count, 0, "3.1초 뒤 프레임");
+            Assert.IsTrue(settled.TrueForAll(x => x.Ripples == 0), "연출 3.1초 뒤 고리 모두 꺼짐 (암전 3.5초까지 멈춘 채)");
+            List<Sample> gap = settled.FindAll(x => x.Waited < fadeAt);
+            log.AppendLine($"연출 멈춤 {ClearBannerTimeline.SettleSeconds:0.0}초 ~ 암전 {fadeAt}초 (멈춘 채 {fadeAt - ClearBannerTimeline.SettleSeconds:0.0}초): 프레임 {gap.Count}개, 켜진 고리 0, 점선 원만 회전");
 
             log.AppendLine("배너 남음: 배너 시간 목표 | 프레임 (판정 뒤) | 전체 알파 | 글자 · 시계 · 캡슐 알파 | 점선 원 각도");
             float lastDashes = -1f;

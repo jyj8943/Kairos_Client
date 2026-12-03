@@ -283,7 +283,7 @@ public class FadeLoadingPlayTests
         Assert.IsFalse(GameManager.Sound.IsMusicSourcePlaying, "곡 음악은 멈춤");
 
         string bannerText = expectedType != ClearType.None
-            ? $" · ClearBanner 판정 뒤 {scene.ClearBannerStartedAfter:0.000}초 시작, 알갱이 {ClearBannerTimeline.SettleSeconds:0.0}초에 멈춘 뒤 남음 (열기 중 연출 {bannerStart:0.000} → {bannerEnd:0.000}초까지 흐름, 알파 {banner.Frame.RootAlpha:0.00})" : "";
+            ? $" · ClearBanner 판정 뒤 {scene.ClearBannerStartedAfter:0.000}초 시작, 마지막 고리 {ClearBannerTimeline.SettleSeconds:0.0}초에 끝난 뒤 남음 (열기 중 연출 {bannerStart:0.000} → {bannerEnd:0.000}초까지 흐름, 알파 {banner.Frame.RootAlpha:0.00})" : "";
         LoadingFrameStats openFrames = null;
         foreach (LoadingFrameStats f in GameManager.Scene.LoadingFrames) if (f.Phase == fade.OpeningPhase) openFrames = f;
         string line = $"| {kind} | {fadeCalled:0.000} | {openStart:0.000} | {openEnd:0.000} / OnExit {exit:0.000} / 로드 {load:0.000} | {init:0.000} | {closeBegin:0.000} (열기 끝 +{closeBegin - openEnd:0.000}) | {closeEnd:0.000} | {enter:0.000} |{bannerText}" +

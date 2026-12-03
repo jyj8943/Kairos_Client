@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 /// - 곡 시간은 GameManager.Sound.SongTime(DSP 기준). 판정은 NoteJudge, 점수는 ScoreCalculator가 맡는다.
 /// - 곡 끝 → 결과 (12/3, 기획서 3-4 「곡 끝 → 결과」, GameConstants.InGameEnd · InGameEndTimeline): 모든 노트가 판정(친 판정 또는 놓침 MISS)되면
 ///   OnAllNotesJudged를 한 번 알리고, 그 곡 시간부터 지난 곡 시간(결과 대기 시간)으로 다음을 흘린다. 노래는 계속 흐르고, 일시정지 · 입력 · ESC는 받지 않는다.
-///   0 ~ 0.4초 진행 시계 반짝 (모든 종류) → FC/AP면 0.4초에 곡 끝 연출(ClearBanner)과 소리 시작 (사라지지 않고 남은 채로 암전에 덮인다)
+///   모든 종류 0 ~ 0.4초 진행 시계 반짝, FC/AP는 같은 판정 순간 곡 끝 연출(ClearBanner)과 소리도 시작 (반짝은 배너 뒤, 연출은 사라지지 않고 남은 채로 암전에 덮인다)
 ///   → 암전 로딩(GameSceneManager.LoadWithFadeLoading, 열기 0.5초 화면 · 노래) 일반 2.5초 · FC/AP 3.5초 → 결과 씬 일반 3.0초 · FC/AP 4.0초.
 ///   종류는 판정 개수로 고른다 (ClearBannerRules: 전부 PERFECT면 AP, 아니고 MISS 0이면 FC). 테스트 · 자동 플레이는 배너 · 소리 없이 일반 시간.
 ///   암전 동안 화면은 갱신하고 입력은 막는다. 오버레이가 없거나 테스트 건너뛰기면 결과 시각에 바로 Load.
@@ -244,7 +244,7 @@ public class InGameScene : SceneBase
     private bool isFadingToResult;
     /// <summary>곡 끝 연출 종류 (모든 노트 판정 순간 정한다, 그 전은 None). 결과 · 암전 시각과 배너를 정한다</summary>
     private ClearType endClearType = ClearType.None;
-    /// <summary>FC/AP 배너 · 소리를 시작했으면 true (판정 뒤 0.4초 첫 프레임에 한 번)</summary>
+    /// <summary>FC/AP 배너 · 소리를 시작했으면 true (판정 순간 프레임에 한 번)</summary>
     private bool isClearBannerStarted;
     /// <summary>FC/AP 배너 · 소리를 시작한 판정 뒤 곡 시간 (초, 확인용, 아직이면 음수)</summary>
     private double clearBannerStartedAfter = -1;
@@ -676,13 +676,13 @@ public class InGameScene : SceneBase
             isWaitingResult = true;
             allJudgedSongTime = songTime;
             allJudgedRealtime = Time.unscaledTimeAsDouble;
-            // 곡 끝 FULL COMBO / ALL PERFECT 연출 종류 (테스트 플레이·자동 플레이 제외). 배너는 지금 준비만 하고(숨김) 판정 뒤 0.4초에 보인다
+            // 곡 끝 FULL COMBO / ALL PERFECT 연출 종류 (테스트 플레이·자동 플레이 제외). 배너는 여기서 준비하고 같은 프레임의 UpdateEnd(0초)에서 소리와 함께 시작한다
             endClearType = ClearBannerRules.Select(IsTestPlay, isAutoPlay, score.PerfectCount, score.MissCount, score.JudgedCount, score.TotalNotes);
             bool ap = endClearType == ClearType.AllPerfect;
             // AP: PERFECT 수 / 노트 수, FC: 최대 콤보 / 가능한 최대 콤보 (롱노트 유지 틱이 없으면 노트 수와 같다)
             canvas.PlayClear(endClearType, ap ? score.PerfectCount : score.MaxCombo, ap ? score.TotalNotes : score.MaxPossibleCombo);
-            Debug.Log($"[InGameScene] 모든 노트 판정: 곡 시간 {songTime:0.###}초 (마지막 노트 시각 {lastNoteTime:0.###}초), 진행 시계 반짝 0 ~ {GameConstants.InGameEnd.FlashSeconds}초, " +
-                      $"연출 {endClearType}{(InGameEndTimeline.HasBanner(endClearType) ? $" {GameConstants.InGameEnd.BannerDelaySeconds}초부터" : "")}, " +
+            Debug.Log($"[InGameScene] 모든 노트 판정: 곡 시간 {songTime:0.###}초 (마지막 노트 시각 {lastNoteTime:0.###}초), " +
+                      $"진행 시계 반짝 0 ~ {GameConstants.InGameEnd.FlashSeconds}초{(InGameEndTimeline.HasBanner(endClearType) ? $" + 연출 {endClearType} 바로 시작 (반짝은 배너 뒤)" : "")}, " +
                       $"암전 {InGameEndTimeline.FadeStartSeconds(endClearType)}초 → 결과 {InGameEndTimeline.ResultDelaySeconds(endClearType)}초" +
                       $"{(IsTestPlay ? " (테스트 플레이)" : "")}{(isAutoPlay ? " (자동 플레이)" : "")}", this);
             OnAllNotesJudged?.Invoke();
@@ -704,7 +704,7 @@ public class InGameScene : SceneBase
 
     /// <summary>
     /// 곡 끝 → 결과 (판정 뒤 곡 시간 waited, 일시정지 · 카운트다운 중에는 곡 시간이 멈춰 같이 멈춘다. 결과 대기 중에는 일시정지를 받지 않는다):
-    /// 진행 시계 반짝 · FC/AP 배너 시간을 맞추고, 0.4초 첫 프레임에 FC/AP 소리를 한 번 낸다 (배너가 처음 보이는 프레임과 같다).
+    /// 진행 시계 반짝(모든 종류) · FC/AP 배너 시간을 맞추고, FC/AP면 판정 순간 프레임(0초)에 소리를 한 번 낸다 (배너가 처음 보이는 프레임과 같다).
     /// 암전 로딩은 일반 2.5초 · FC/AP 3.5초 (열기 0.5초가 끝나는 3.0 · 4.0초에 씬이 바뀐다). 오버레이가 없거나 테스트 건너뛰기면 결과 시각에 바로 Load한다.
     /// </summary>
     private void UpdateEnd(double waited)
@@ -716,7 +716,7 @@ public class InGameScene : SceneBase
             GameManager.Sound.PlayClear(endClearType);
             Debug.Log($"[InGameScene] 곡 끝 연출 · 소리 시작: {endClearType}, 판정 뒤 곡 시간 {waited:0.000}초", this);
         }
-        canvas.SetEndTime((float)waited);
+        canvas.SetEndTime(endClearType, (float)waited);
 
         if (isFinished) return;
         if (!isFadeTried && waited >= InGameEndTimeline.FadeStartSeconds(endClearType)) StartFadeToResult();

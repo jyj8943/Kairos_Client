@@ -226,8 +226,8 @@ public static class GameConstants
     /// <summary>
     /// 곡 끝 → 결과 (12/3, 기획서 3-4 「곡 끝 → 결과」 · 26_InGame_Intro 20 · 21 · 22 · 23). 시각은 마지막 노트 판정 = 0초부터 지난 곡 시간(초).
     /// 이 동안 노래는 계속 흐르고 일시정지 · 입력은 받지 않는다 (결과로 넘어가는 중). 계산은 InGameEndTimeline.
-    /// - 0 ~ FlashSeconds 진행 시계 반짝 (모든 종류)
-    /// - FC/AP: BannerDelaySeconds에 ClearBanner 연출 · 소리 시작 (반짝 뒤: FC/AP 띠 y 320~760이 왼쪽 시계 카드를 덮는다)
+    /// - 모든 종류: 0 ~ FlashSeconds 진행 시계 반짝
+    /// - FC/AP: 같은 0초(판정 순간)에 ClearBanner 연출 · 소리도 시작 (반짝은 배너 뒤에 그려진다. 12/3 결정: 반짝 뒤 연출은 끊겨 보여서 같이 시작)
     /// - 암전 로딩(FadeLoading.OpenSeconds) 시작 = 결과 시각 − 열기 시간: 일반 2.5 → 3.0, FC/AP 3.5 → 4.0
     /// </summary>
     public static class InGameEnd
@@ -235,14 +235,11 @@ public static class GameConstants
         /// <summary>일반 (FC/AP 아님 · 테스트 · 자동 플레이): 판정 뒤 결과 씬으로 바뀌는 시각 (초)</summary>
         public const double NormalResultDelaySeconds = 3.0;
 
-        /// <summary>FULL COMBO · ALL PERFECT: 판정 뒤 결과 씬으로 바뀌는 시각 (초). 반짝 0.4초 + 배너가 남아 보이는 시간</summary>
+        /// <summary>FULL COMBO · ALL PERFECT: 판정 뒤 결과 씬으로 바뀌는 시각 (초). 연출이 3.1초에 멈춘 뒤 남아 보이는 시간 포함</summary>
         public const double ClearResultDelaySeconds = 4.0;
 
-        /// <summary>FC/AP 배너 · 소리 시작 (초, 판정 뒤, 곡 시간과 같은 double). 배너에 넘기는 시간 = 판정 뒤 곡 시간 − 이 값 (0 미만이면 숨김)</summary>
-        public const double BannerDelaySeconds = 0.4;
-
-        /// <summary>진행 시계 반짝 길이 (초, 판정 0초부터) = 배너 시작. p = sin(π × 진행도)</summary>
-        public const float FlashSeconds = (float)BannerDelaySeconds;
+        /// <summary>진행 시계 반짝 길이 (초, 판정 0초부터, 모든 종류). p = sin(π × 진행도)</summary>
+        public const float FlashSeconds = 0.4f;
 
         /// <summary>반짝 진행 호 빛 번짐: 최고 알파 (× p) · 번짐 두께 (px, 호 Progress_Arc 두께 약 5px를 이만큼으로 넓힌다)</summary>
         public const float ArcGlowPeakAlpha = 0.9f;

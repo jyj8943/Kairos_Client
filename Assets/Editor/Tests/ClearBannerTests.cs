@@ -9,15 +9,17 @@ using UnityEngine.UI;
 /// <summary>
 /// 곡 끝 FULL COMBO · ALL PERFECT 연출 (기획서 3-4 「FC/AP 연출 (11/19)」) EditMode 확인.
 /// 1. 분기: AP / FC / 일반(MISS 있음) / 테스트 플레이 / 자동 플레이 (판정 개수 기준, AP 우선)
-/// 2. 시간표 값 (README 5절): 띠 · 반짝임 · 글자 · 바늘(1.0초에 정확히 0°) · 개수(1.0초에 전체) · 강조 · 링 · 알갱이(시드 고정) · 사라짐
-/// 3. 실제 씬(InGameScene.unity)의 ClearBanner: 시간별 값 표, 캡슐 폭이 0.3~1.0초 동안 그대로, 글자 넘침 없음, 줄맞춤, Canvas 안
+/// 2. 시간표 값 (README 5절): 띠 · 반짝임 · 글자 · 바늘(1.0초에 정확히 0°) · 개수(1.0초에 전체) · 강조 · 링 · 시간의 파문 고리 3개 · 사라짐 없음
+/// 3. 실제 씬(InGameScene.unity)의 ClearBanner: 고리 계층 순서 · 마스크 없음, 시간별 값 표, 캡슐 폭이 0.3~1.0초 동안 그대로, 글자 넘침 없음, 줄맞춤, Canvas 안
 /// 4. 연출 중 ESC(OnBack) 무시
 /// 씬을 여는 테스트는 열려 있던 씬 구성을 저장해 두고 끝나면 되돌린다 (씬 파일은 저장하지 않는다). 저장 안 한 씬이 있으면 건너뛴다.
 /// </summary>
 public class ClearBannerTests
 {
     private const string ScenePath = "Assets/Scenes/InGameScene.unity";
-    private static readonly float[] ReportTimes = { 0.15f, 0.6f, 1.0f, 1.15f, 1.8f, 2.4f, 2.7f, 3.1f, 3.6f };
+    /// <summary>고리 값 로그 시각 (연출 기준: 고리 시작 1.1 · 1.6 · 2.1, 끝 2.1 · 2.6 · 3.1)</summary>
+    private static readonly float[] RippleReportTimes = { 1.1f, 1.6f, 2.1f, 2.6f, 3.1f };
+    private static readonly float[] ReportTimes = { 0.15f, 0.6f, 1.0f, 1.1f, 1.15f, 1.6f, 1.8f, 2.1f, 2.4f, 2.6f, 2.7f, 3.1f, 3.6f };
 
     [Test]
     public void Select_ApFcNormalTestPlay()
@@ -123,31 +125,100 @@ public class ClearBannerTests
         }
         Assert.AreEqual(1f, at24.PillarAlpha, 1e-6f, "기둥 흐려지지 않음 (예전 35%)");
         Assert.AreEqual(1f, at24.ComboAlpha, 1e-6f, "콤보 흐려지지 않음 (예전 40%)");
-        Assert.AreEqual(3.1f, ClearBannerTimeline.SettleSeconds, 1e-5f, "알갱이 시작 최대 1.7 + 수명 최대 1.4");
-        Assert.AreEqual(0, tl.ActiveMoteCount(ClearBannerTimeline.SettleSeconds), "3.1초(판정 뒤 3.5초 = 암전 시작)에는 알갱이가 다 끝남");
-        Assert.Greater(tl.ActiveMoteCount(2.6f), 0, "2.4초 뒤에도 남은 알갱이는 자기 수명대로 끝까지 (중간에 끊지 않음)");
+        Assert.AreEqual(3.1f, ClearBannerTimeline.SettleSeconds, 1e-5f, "마지막 고리 시작 2.1 + 1.0");
+        Assert.LessOrEqual(ClearBannerTimeline.SettleSeconds, InGameEndTimeline.FadeStartSeconds(ClearType.AllPerfect) + 1e-5,
+            "마지막 고리는 암전 시작(판정 뒤 3.5초)까지 끝남 (연출 시간 = 판정 뒤 시간)");
 
-        // 빛 알갱이: 시드 고정이라 같은 값, 값 범위
-        ClearMote[] a = ClearBannerTimeline.CreateMotes(ClearBannerTimeline.DefaultSeed);
-        ClearMote[] b = ClearBannerTimeline.CreateMotes(ClearBannerTimeline.DefaultSeed);
-        Assert.AreEqual(30, a.Length);
-        for (int i = 0; i < a.Length; i++)
-        {
-            Assert.AreEqual(a[i].Start, b[i].Start, "재현");
-            Assert.That(a[i].Start.x, Is.InRange(-140f, 140f));
-            Assert.That(-a[i].Start.y, Is.InRange(60f, 150f));
-            Assert.That(a[i].Size, Is.InRange(6f, 13f));
-            Assert.That(a[i].StartTime, Is.InRange(1.1f, 1.7f));
-            Assert.That(a[i].Life, Is.InRange(0.9f, 1.4f));
-        }
-        Assert.AreEqual(0, tl.ActiveMoteCount(1.09f), "1.1초 전 알갱이 없음");
-        Assert.Greater(tl.ActiveMoteCount(1.8f), 0);
-
-        StringBuilder sb = new StringBuilder("[ClearBannerTest] 시간표 (전체 329): 시간 | 띠 scaleY | 글자 알파·크기 | 분침·시침 | 개수 | 알갱이\n");
+        StringBuilder sb = new StringBuilder("[ClearBannerTest] 시간표 (전체 329): 시간 | 띠 scaleY | 글자 알파·크기 | 분침·시침 | 개수 | 고리\n");
         foreach (float t in ReportTimes)
         {
             ClearBannerFrame f = tl.Evaluate(t, n);
-            sb.AppendLine($"{t:0.00} | {f.BandScaleY:0.000} | {f.LogoAlpha:0.000}·{f.LogoScale:0.000} | {f.MinuteAngle:0.0}°·{f.HourAngle:0.0}° | {f.Count} | {tl.ActiveMoteCount(t)} (보임 {f.Visible})");
+            sb.AppendLine($"{t:0.00} | {f.BandScaleY:0.000} | {f.LogoAlpha:0.000}·{f.LogoScale:0.000} | {f.MinuteAngle:0.0}°·{f.HourAngle:0.0}° | {f.Count} | {ClearBannerTimeline.ActiveRippleCount(t)} (보임 {f.Visible})");
+        }
+        Debug.Log(sb.ToString());
+    }
+
+    [Test]
+    public void Timeline_Ripples_StartEndRadiusAlpha()
+    {
+        Assert.AreEqual(3, ClearBannerTimeline.RippleCount);
+        float[] starts = { 1.1f, 1.6f, 2.1f };
+        for (int i = 0; i < starts.Length; i++)
+        {
+            Assert.AreEqual(starts[i], ClearBannerTimeline.RippleStart(i), 1e-5f, $"고리 {i + 1} 시작 (판정 뒤 {starts[i]:0.0}초)");
+            Assert.IsFalse(ClearBannerTimeline.RippleAt(i, starts[i] - 0.001f).Visible, $"고리 {i + 1} 시작 전 꺼짐");
+            ClearRipple first = ClearBannerTimeline.RippleAt(i, starts[i]);
+            Assert.IsTrue(first.Visible, $"고리 {i + 1} 시작 순간 켜짐");
+            Assert.AreEqual(0f, first.Progress, 1e-5f);
+            Assert.AreEqual(170f, first.Radius, 1e-3f, "반지름 170에서 시작");
+            Assert.AreEqual(3f, first.Thickness, 1e-5f, "두께 3에서 시작");
+            Assert.AreEqual(0.85f, first.Alpha, 1e-5f, "알파 85%");
+
+            ClearRipple mid = ClearBannerTimeline.RippleAt(i, starts[i] + 0.5f);
+            Assert.AreEqual(0.5f, mid.Progress, 1e-4f);
+            Assert.AreEqual(170f + 150f * 0.875f, mid.Radius, 1e-2f, "easeOutCubic(0.5) = 0.875");
+            Assert.AreEqual(2f, mid.Thickness, 1e-4f, "두께 3 → 1 직선, 진행 0.5 = 2");
+            Assert.AreEqual(0.425f, mid.Alpha, 1e-4f, "0.85 × (1 − 0.5)");
+
+            ClearRipple nearEnd = ClearBannerTimeline.RippleAt(i, starts[i] + 0.999f);
+            Assert.IsTrue(nearEnd.Visible);
+            Assert.AreEqual(320f, nearEnd.Radius, 1e-2f, "반지름 320까지");
+            Assert.Less(nearEnd.Alpha, 0.001f);
+            Assert.AreEqual(1f, nearEnd.Thickness, 1e-2f, "두께 1까지");
+            Assert.IsFalse(ClearBannerTimeline.RippleAt(i, starts[i] + 1.0f).Visible, $"고리 {i + 1} 1.0초 뒤 꺼짐");
+            Assert.AreEqual(1f, ClearBannerTimeline.RippleAt(i, starts[i] + 1.0f).Progress, 1e-6f);
+
+            // 반지름은 줄지 않고 알파 · 두께는 늘지 않음
+            float lastRadius = 0f, lastAlpha = 1f, lastThickness = 3f;
+            for (float t = starts[i]; t < starts[i] + 1f; t += 0.01f)
+            {
+                ClearRipple r = ClearBannerTimeline.RippleAt(i, t);
+                Assert.GreaterOrEqual(r.Radius, lastRadius - 1e-4f);
+                Assert.LessOrEqual(r.Alpha, lastAlpha + 1e-4f);
+                Assert.LessOrEqual(r.Thickness, lastThickness + 1e-4f, "두께는 늘지 않음");
+                lastRadius = r.Radius;
+                lastAlpha = r.Alpha;
+                lastThickness = r.Thickness;
+            }
+        }
+        Assert.IsFalse(ClearBannerTimeline.RippleAt(3, 2.0f).Visible, "고리는 3개뿐");
+        Assert.IsFalse(ClearBannerTimeline.RippleAt(0, float.NaN).Visible);
+
+        Assert.AreEqual(0, ClearBannerTimeline.ActiveRippleCount(1.09f), "1.1초 전 고리 없음");
+        Assert.AreEqual(1, ClearBannerTimeline.ActiveRippleCount(1.1f));
+        Assert.AreEqual(2, ClearBannerTimeline.ActiveRippleCount(1.6f), "고리 1 · 2 겹침");
+        Assert.AreEqual(2, ClearBannerTimeline.ActiveRippleCount(2.1f), "고리 1 끝 · 2 · 3");
+        Assert.IsFalse(ClearBannerTimeline.RippleAt(0, 2.1f).Visible, "2.1초에 고리 1 꺼짐");
+        Assert.IsFalse(ClearBannerTimeline.RippleAt(1, 2.6f).Visible, "2.6초에 고리 2 꺼짐");
+        Assert.AreEqual(1, ClearBannerTimeline.ActiveRippleCount(2.6f), "고리 3만");
+        foreach (float t in new[] { ClearBannerTimeline.SettleSeconds, 3.2f, 3.6f })
+            Assert.AreEqual(0, ClearBannerTimeline.ActiveRippleCount(t), $"판정 뒤 {t}초 고리 모두 꺼짐");
+
+        // 두께 = 3 → 1 진행도에 비례 (반지름과 상관없음)
+        for (float t = 1.1f; t < 3.1f; t += 0.05f)
+        {
+            for (int i = 0; i < ClearBannerTimeline.RippleCount; i++)
+            {
+                ClearRipple r = ClearBannerTimeline.RippleAt(i, t);
+                if (!r.Visible) continue;
+                Assert.AreEqual(Mathf.Lerp(3f, 1f, r.Progress), r.Thickness, 1e-4f, "두께 = 3 + (1 − 3) × 진행도");
+            }
+        }
+
+        StringBuilder sb = new StringBuilder("[ClearBannerTest] 시간의 파문 (판정 뒤 시각 | 고리: 진행도 · 반지름 · 두께 · 알파) — 보이는 고리만\n");
+        foreach (float t in RippleReportTimes)
+        {
+            sb.Append($"{t:0.0} | ");
+            int shown = 0;
+            for (int i = 0; i < ClearBannerTimeline.RippleCount; i++)
+            {
+                ClearRipple r = ClearBannerTimeline.RippleAt(i, t);
+                if (!r.Visible) continue;
+                shown++;
+                sb.Append($"고리 {i + 1}: {r.Progress:0.00} · r {r.Radius:0.0} · {r.Thickness:0.00}px · {r.Alpha:0.000}; ");
+            }
+            if (shown == 0) sb.Append("고리 없음 (꺼짐), 점선 원만 회전");
+            sb.AppendLine();
         }
         Debug.Log(sb.ToString());
     }
@@ -167,7 +238,7 @@ public class ClearBannerTests
             Assert.AreEqual(0, canvas.transform.Find("LanePillars").GetSiblingIndex(), "라인 빛 기둥은 맨 뒤 (기어 위, HUD 아래)");
             Assert.IsNull(canvas.transform.Find("ClearEffect"), "옛 연출 지움");
             Assert.IsNull(canvas.transform.Find("Img_ScreenFlash"), "옛 반짝임 지움");
-            Assert.AreEqual(30, banner.transform.Find("Motes").childCount);
+            AssertRippleHierarchy(banner, canvas);
 
             banner.Init();
             Assert.AreEqual(0f, banner.GetComponent<CanvasGroup>().alpha, "Init 뒤 숨김");
@@ -185,6 +256,47 @@ public class ClearBannerTests
         }
     }
 
+    /// <summary>고리 계층: Ripples가 Clock 다음 · 글자 · 캡슐 앞, 고리 3개 (선 하나, 안쪽 흰 선 없음), 위로 Mask · RectMask2D 없음</summary>
+    private static void AssertRippleHierarchy(ClearBanner banner, Canvas_InGame canvas)
+    {
+        Transform ripples = banner.transform.Find("Ripples");
+        Assert.IsNotNull(ripples, "Ripples (정렬용 빈 오브젝트)");
+        int clock = banner.transform.Find("Clock").GetSiblingIndex();
+        int logo = banner.transform.Find("Img_ClearLogo").GetSiblingIndex();
+        int capsule = banner.transform.Find("Img_CountCapsule").GetSiblingIndex();
+        int index = ripples.GetSiblingIndex();
+        Assert.Greater(index, clock, "고리는 시계 위");
+        Assert.Less(index, logo, "고리는 글자 아래");
+        Assert.Less(index, capsule, "고리는 캡슐 아래");
+        Assert.AreEqual(Vector2.zero, ((RectTransform)ripples).anchoredPosition, "가운데 = 시계 가운데 (960, 540)");
+        Assert.AreEqual(((RectTransform)banner.transform.Find("Clock")).anchoredPosition, ((RectTransform)ripples).anchoredPosition);
+
+        Assert.AreEqual(ClearBannerTimeline.RippleCount, ripples.childCount);
+        Assert.AreEqual(ClearBannerTimeline.RippleCount, banner.Ripples.Length);
+        for (int i = 0; i < ripples.childCount; i++)
+        {
+            Transform ring = ripples.GetChild(i);
+            Assert.AreEqual("Img_Ripple", ring.name);
+            Assert.IsNull(ring.GetComponent<Image>(), "이미지 방식(Image) 지움");
+            Assert.AreSame(ring.GetComponent<UIRingGraphic>(), banner.Ripples[i], "같은 순서로 연결");
+            Assert.AreEqual(0, ring.childCount, "안쪽 흰 선 없음 (자식 없음)");
+            Assert.IsFalse(banner.Ripples[i].raycastTarget);
+        }
+
+        StringBuilder masks = new StringBuilder();
+        for (Transform t = ripples; t != null; t = t.parent)
+        {
+            bool masked = t.GetComponent<Mask>() != null || t.GetComponent<RectMask2D>() != null;
+            Assert.IsFalse(masked, $"{t.name}에 마스크가 있어 고리가 잘림");
+            masks.Append(t.name).Append(masked ? "(마스크)" : "(마스크 없음)").Append(" ← ");
+            if (t == canvas.transform) break;
+        }
+        StringBuilder order = new StringBuilder();
+        for (int i = 0; i < banner.transform.childCount; i++) order.Append($"{i} {banner.transform.GetChild(i).name}, ");
+        Debug.Log($"[ClearBannerTest] ClearBanner 형제 순서 (뒤 → 앞): {order}\n고리 부모 사슬: {masks}\n" +
+                  $"Img_ClearLogo Mask는 글자 자식(밝기 · 빛 줄기)만 자른다 → 고리는 형제라 영향 없음");
+    }
+
     private static void ReportType(ClearBanner banner, Canvas_InGame canvas, ClearType type, StringBuilder sb)
     {
         const int total = 329;
@@ -200,7 +312,7 @@ public class ClearBannerTests
         Assert.AreEqual("/ 329", banner.CountTotal.text);
 
         RectTransform root = (RectTransform)canvas.transform;
-        sb.AppendLine($"[ClearBannerTest] {type} 씬 값: 시간 | 띠 scaleY | 글자 알파·크기 | 분침·시침 | 개수 | 캡슐 폭 | 알갱이");
+        sb.AppendLine($"[ClearBannerTest] {type} 씬 값: 시간 | 띠 scaleY | 글자 알파·크기 | 분침·시침 | 개수 | 캡슐 폭 | 고리 (켜진 수: 반지름 · 두께 · 알파)");
         foreach (float t in ReportTimes)
         {
             banner.SetTime(t);
@@ -208,7 +320,8 @@ public class ClearBannerTests
             ClearBannerFrame f = banner.Frame;
             sb.AppendLine($"{t:0.00} | {banner.BandRect.localScale.y:0.000} | {banner.Logo.color.a:0.000}·{banner.LogoRect.localScale.x:0.000} | " +
                           $"{-banner.MinuteHand.rectTransform.localEulerAngles.z:0.0}°·{-banner.HourHand.rectTransform.localEulerAngles.z:0.0}° | " +
-                          $"{Shown(banner.CountText)} | {banner.CapsuleRect.rect.width:0.0} | {banner.ActiveMoteCount}{(f.Visible ? "" : " (숨김)")}");
+                          $"{Shown(banner.CountText)} | {banner.CapsuleRect.rect.width:0.0} | {RippleSceneText(banner)}{(f.Visible ? "" : " (숨김)")}");
+            AssertRippleScene(banner, colors.ripple, t);
             if (Mathf.Approximately(t, 1.0f))
             {
                 Assert.AreEqual(0f, Mathf.DeltaAngle(0f, banner.MinuteHand.rectTransform.localEulerAngles.z), 1e-3f, "1.0초 분침 0°");
@@ -216,10 +329,28 @@ public class ClearBannerTests
                 Assert.AreEqual(total.ToString(), Shown(banner.CountText), "1.0초 개수 = 전체");
             }
         }
+        Assert.AreEqual(0, banner.ActiveRippleCount, "연출 3.6초 고리 모두 꺼짐");
+
+        // 같은 시각을 여러 번 넣으면 고리 메시를 다시 만들지 않음, 시각이 바뀌면 프레임마다 한 번
+        banner.SetTime(1.6f);
+        Canvas.ForceUpdateCanvases();
+        int before = RippleRebuilds(banner);
+        for (int i = 0; i < 5; i++)
+        {
+            banner.SetTime(1.6f);
+            Canvas.ForceUpdateCanvases();
+        }
+        int same = RippleRebuilds(banner);
+        Assert.AreEqual(before, same, "같은 시각 5번 → 메시 다시 만들지 않음");
+        banner.SetTime(1.65f);
+        Canvas.ForceUpdateCanvases();
+        int moved = RippleRebuilds(banner);
+        Assert.AreEqual(same + 2, moved, "켜진 고리 2개만 한 번씩");
+        sb.AppendLine($"고리 메시 만든 횟수 (켜진 Graphic 합): 1.6초 {before} → 같은 시각 5번 {same} → 1.65초 {moved}");
         Assert.IsTrue(banner.IsPlaying, "연출 3.6초(판정 뒤 4.0초)에도 남아 있음");
         Assert.AreEqual(1f, banner.GetComponent<CanvasGroup>().alpha, "연출 3.6초 알파 1 (사라지지 않음)");
         banner.SetTime(-0.1f);
-        Assert.AreEqual(0f, banner.GetComponent<CanvasGroup>().alpha, "배너 시간 0 미만(판정 뒤 0.4초 전)이면 숨김");
+        Assert.AreEqual(0f, banner.GetComponent<CanvasGroup>().alpha, "배너 시간 0 미만이면 숨김");
 
         // 캡슐 폭: 0.3~1.0초 동안 그대로
         banner.Play(type, total, total);
@@ -279,6 +410,59 @@ public class ClearBannerTests
             sb.AppendLine();
         }
         sb.AppendLine();
+    }
+
+    /// <summary>씬 고리 Graphic이 시간표와 같은지 (켜짐, 반지름 · 두께 3 → 1, 메시 정점 = 반지름 ± 두께 ÷ 2, 색 = UITheme ripple)</summary>
+    private static void AssertRippleScene(ClearBanner banner, Color rippleColor, float t)
+    {
+        Assert.AreEqual(ClearBannerTimeline.ActiveRippleCount(t), banner.ActiveRippleCount, $"{t}초 고리 수");
+        for (int i = 0; i < banner.Ripples.Length; i++)
+        {
+            ClearRipple r = ClearBannerTimeline.RippleAt(i, t);
+            UIRingGraphic ring = banner.Ripples[i];
+            Assert.AreEqual(r.Visible, ring.enabled, $"{t}초 고리 {i + 1}");
+            if (!r.Visible) continue;
+            Assert.AreEqual(r.Radius, ring.Radius, 1e-3f);
+            Assert.AreEqual(r.Thickness, ring.Thickness, 1e-4f, "두께 = 시간표 (3 → 1)");
+            AssertMeshEdges(ring);
+            Assert.AreEqual(rippleColor.r, ring.color.r, 1e-4f, "색 = UITheme ripple");
+            Assert.AreEqual(rippleColor.g, ring.color.g, 1e-4f);
+            Assert.AreEqual(rippleColor.b, ring.color.b, 1e-4f);
+            Assert.AreEqual(r.Alpha, ring.color.a, 1e-4f);
+        }
+    }
+
+    /// <summary>메시 정점(번짐 띠 뺀 안 · 밖) 반지름 = 반지름 ∓ 두께 ÷ 2</summary>
+    private static void AssertMeshEdges(UIRingGraphic ring)
+    {
+        UnityEngine.UI.VertexHelper vh = new UnityEngine.UI.VertexHelper();
+        typeof(UIRingGraphic).GetMethod("OnPopulateMesh", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new[] { typeof(UnityEngine.UI.VertexHelper) }, null)
+            .Invoke(ring, new object[] { vh });
+        UIVertex inner = new UIVertex(), outer = new UIVertex();
+        vh.PopulateUIVertex(ref inner, 1);
+        vh.PopulateUIVertex(ref outer, 2);
+        vh.Dispose();
+        Assert.AreEqual(ring.Radius - ring.Thickness * 0.5f, ((Vector2)inner.position).magnitude, 1e-3f, $"{ring.name} 안쪽 정점");
+        Assert.AreEqual(ring.Radius + ring.Thickness * 0.5f, ((Vector2)outer.position).magnitude, 1e-3f, $"{ring.name} 바깥 정점");
+    }
+
+    /// <summary>고리 Graphic 3개의 메시 만든 횟수 합</summary>
+    private static int RippleRebuilds(ClearBanner banner)
+    {
+        int n = 0;
+        foreach (UIRingGraphic g in banner.Ripples) n += g.RebuildCount;
+        return n;
+    }
+
+    private static string RippleSceneText(ClearBanner banner)
+    {
+        StringBuilder sb = new StringBuilder(banner.ActiveRippleCount.ToString());
+        for (int i = 0; i < banner.Ripples.Length; i++)
+        {
+            UIRingGraphic ring = banner.Ripples[i];
+            if (ring.enabled) sb.Append($" [{i + 1}: r {ring.Radius:0.0} · {ring.Thickness:0.00}px · {ring.color.a:0.00}]");
+        }
+        return sb.ToString();
     }
 
     /// <summary>대문자·숫자 높이 가운데와 아랫선 (Canvas 위에서 잰 y, px). '/'와 빈칸은 빼고 잰다</summary>

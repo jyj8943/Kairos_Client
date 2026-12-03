@@ -3,7 +3,7 @@ using UnityEngine;
 /// <summary>한 순간의 진행 시계 반짝 모습 (InGameEndTimeline.EvaluateFlash 결과)</summary>
 public struct InGameEndFlashFrame
 {
-    /// <summary>반짝 중이면 true (판정 뒤 0 ~ 0.4초)</summary>
+    /// <summary>반짝 중이면 true (판정 뒤 0 ~ 0.4초, 모든 종류. FC/AP는 배너 뒤에서)</summary>
     public bool Visible;
     /// <summary>p = sin(π × 진행도) (0 → 1 → 0)</summary>
     public float Pulse;
@@ -24,8 +24,8 @@ public struct InGameEndFlashFrame
 /// <summary>
 /// 곡 끝 → 결과 시간표 (12/3, 기획서 3-4 「곡 끝 → 결과」, 상수는 GameConstants.InGameEnd). MonoBehaviour가 아니어서 EditMode로 테스트한다.
 /// 시간 t = 마지막 노트 판정 순간부터 지난 곡 시간(초) = InGameScene의 결과 대기 시간 (일시정지 · 카운트다운 중에는 곡 시간이 멈춰 같이 멈춘다).
-/// - 0 ~ 0.4 진행 시계 반짝 (모든 종류): 호 빛 번짐 0.9p, 링 96 → 140 · 알파 0.9 → 0, 12시 별 8 → 22 → 8 + 흰 점, "100%" 1 → 1.15 → 1
-/// - FC/AP: 0.4초에 ClearBanner · 소리 시작 (배너 시간 = t − 0.4)
+/// - 모든 종류: 0 ~ 0.4 진행 시계 반짝 (호 빛 번짐 0.9p, 링 96 → 140 · 알파 0.9 → 0, 12시 별 8 → 22 → 8 + 흰 점, "100%" 1 → 1.15 → 1)
+/// - FC/AP: 0초(판정 순간)에 ClearBanner · 소리도 같이 시작 (배너 시간 = t 그대로). 반짝은 배너 뒤(아래)에 그려진다
 /// - 결과: 일반 3.0초 (암전 2.5초부터), FC/AP 4.0초 (암전 3.5초부터)
 /// </summary>
 public static class InGameEndTimeline
@@ -36,7 +36,7 @@ public static class InGameEndTimeline
         Visible = false, RingRadius = GameConstants.InGameEnd.RingStartRadiusPx, StarSize = GameConstants.InGameEnd.StarMinSizePx, PercentScale = 1f
     };
 
-    /// <summary>판정 뒤 t초의 반짝 모습 (0 ≤ t &lt; 0.4초만 보임)</summary>
+    /// <summary>판정 뒤 t초의 반짝 모습 (모든 종류 같은 곡선, 0 ≤ t &lt; 0.4초만 보임)</summary>
     public static InGameEndFlashFrame EvaluateFlash(float t)
     {
         float duration = GameConstants.InGameEnd.FlashSeconds;
@@ -69,13 +69,13 @@ public static class InGameEndTimeline
     /// <summary>판정 뒤 암전 로딩을 시작하는 시각 (초) = 결과 시각 − 열기 시간 0.5: 일반 2.5, FC/AP 3.5</summary>
     public static double FadeStartSeconds(ClearType type) => ResultDelaySeconds(type) - GameConstants.FadeLoading.OpenSeconds;
 
-    /// <summary>ClearBanner에 넘기는 시간 (초) = 판정 뒤 곡 시간 − 0.4. 0 미만이면 배너는 숨김</summary>
-    public static float BannerTime(double waited) => (float)(waited - GameConstants.InGameEnd.BannerDelaySeconds);
+    /// <summary>ClearBanner에 넘기는 시간 (초): FC/AP면 판정 뒤 곡 시간 그대로 (판정 순간 0), 배너 없는 종류는 −1 (숨김)</summary>
+    public static float BannerTime(ClearType type, double waited) => HasBanner(type) ? (float)waited : -1f;
 
-    /// <summary>FC/AP 배너 · 소리를 시작할 때인지 (판정 뒤 0.4초가 된 첫 프레임에 한 번, 이미 냈으면 false)</summary>
+    /// <summary>FC/AP 배너 · 소리를 시작할 때인지 (판정 순간 프레임에 한 번, 이미 냈으면 false)</summary>
     public static bool ShouldStartBanner(ClearType type, double waited, bool alreadyStarted)
     {
-        return HasBanner(type) && !alreadyStarted && waited >= GameConstants.InGameEnd.BannerDelaySeconds;
+        return HasBanner(type) && !alreadyStarted && waited >= 0.0;
     }
 
     /// <summary>

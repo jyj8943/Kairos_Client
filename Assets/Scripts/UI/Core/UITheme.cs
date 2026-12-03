@@ -566,8 +566,8 @@ public class ClearColors
     public Color clock;
     [Tooltip("개수 캡슐 테두리, 알파 55%")]
     public Color capsuleLine;
-    [Tooltip("빛 알갱이 (흰색과 섞어 쓴다)")]
-    public Color mote;
+    [Tooltip("시간의 파문 고리 선 (알파는 시간표가 정한다)")]
+    public Color ripple;
     [Tooltip("라인 빛 기둥")]
     public Color pillar;
     [Tooltip("화면 반짝임 (알파는 시간표가 정한다)")]
@@ -582,14 +582,14 @@ public class ClearColors
     /// <summary>ALL PERFECT 기본값 (금 → 분홍)</summary>
     public static ClearColors AllPerfectDefault() => new ClearColors
     {
-        clock = Hex(0xFFC9A8, 0.8f), capsuleLine = Hex(0xFFAABE, 0.55f), mote = Hex(0xFFE3A3, 1f), pillar = Hex(0xFF8CC8, 0.32f),
+        clock = Hex(0xFFC9A8, 0.8f), capsuleLine = Hex(0xFFAABE, 0.55f), ripple = Hex(0xFFE3A3, 1f), pillar = Hex(0xFF8CC8, 0.32f),
         flash = Hex(0xFFF3F9, 1f), labelStart = Hex(0xFFD36B, 1f), labelEnd = Hex(0xFF7AC6, 1f)
     };
 
     /// <summary>FULL COMBO 기본값 (연두)</summary>
     public static ClearColors FullComboDefault() => new ClearColors
     {
-        clock = Hex(0xCFF59A, 0.8f), capsuleLine = Hex(0xAAE66E, 0.55f), mote = Hex(0xE4FF9A, 1f), pillar = Hex(0x96E150, 0.28f),
+        clock = Hex(0xCFF59A, 0.8f), capsuleLine = Hex(0xAAE66E, 0.55f), ripple = Hex(0xE4FF9A, 1f), pillar = Hex(0x96E150, 0.28f),
         flash = Hex(0xF4FFE8, 1f), labelStart = Hex(0xE4FF9A, 1f), labelEnd = Hex(0x8BD13A, 1f)
     };
 }

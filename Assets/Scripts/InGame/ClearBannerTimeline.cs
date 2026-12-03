@@ -45,19 +45,19 @@ public static class ClearBannerRules
     }
 }
 
-/// <summary>빛 알갱이 하나 (시드로 만든 고정 값, 시계 가운데 기준 UI 좌표 · 위가 +)</summary>
-public struct ClearMote
+/// <summary>시간의 파문 고리 하나의 한 순간 모습 (ClearBannerTimeline.RippleAt 결과, 반지름은 선 가운데 기준 px)</summary>
+public struct ClearRipple
 {
-    /// <summary>나타나는 시각 (초, 연출 시작 기준)</summary>
-    public float StartTime;
-    /// <summary>수명 (초)</summary>
-    public float Life;
-    /// <summary>시작 위치 (시계 가운데 기준, y는 아래가 −)</summary>
-    public Vector2 Start;
-    /// <summary>크기 (px, 정사각형)</summary>
-    public float Size;
-    /// <summary>true면 흰색, false면 판정 색</summary>
-    public bool White;
+    /// <summary>보이는지 (시작 전 · 끝난 뒤 false)</summary>
+    public bool Visible;
+    /// <summary>진행도 (0 → 1, 시작 전 0 · 끝난 뒤 1)</summary>
+    public float Progress;
+    /// <summary>선 반지름 (170 → 320, easeOutCubic)</summary>
+    public float Radius;
+    /// <summary>선 두께 (px, 3 → 1 진행도에 따라 선형)</summary>
+    public float Thickness;
+    /// <summary>선 알파 (85% × (1 − 진행도), 색은 UITheme ClearColors.ripple)</summary>
+    public float Alpha;
 }
 
 /// <summary>한 순간의 곡 끝 연출 모습 (ClearBannerTimeline.Evaluate 결과)</summary>
@@ -65,7 +65,7 @@ public struct ClearBannerFrame
 {
     /// <summary>연출이 보이는지 (재생 전 false, 시작 뒤로는 결과 씬으로 바뀔 때까지 true)</summary>
     public bool Visible;
-    /// <summary>띠·글자·시계·캡슐·알갱이 전체 알파 (ClearBanner CanvasGroup). 사라짐을 뺀 뒤로 보이는 동안 1 그대로 (12/3)</summary>
+    /// <summary>띠·글자·시계·고리·캡슐 전체 알파 (ClearBanner CanvasGroup). 사라짐을 뺀 뒤로 보이는 동안 1 그대로 (12/3)</summary>
     public float RootAlpha;
 
     /// <summary>띠 세로 크기 (0 → 1)</summary>
@@ -112,33 +112,41 @@ public struct ClearBannerFrame
 
 /// <summary>
 /// 곡 끝 FULL COMBO · ALL PERFECT 연출 시간표 (README 5절 · 기획서 3-4 「FC/AP 연출 (11/19)」 · 「곡 끝 → 결과 (12/3)」). MonoBehaviour가 아니어서 EditMode로 테스트한다.
-/// 시간 t = 연출 시작부터 지난 곡 시간(초) = 모든 노트 판정 뒤 곡 시간 − 0.4 (InGameEndTimeline.BannerTime, 진행 시계 반짝 뒤).
-/// 연출 3.1초(판정 뒤 3.5초)에 암전이 시작되고 3.6초(판정 뒤 4.0초)에 결과로 넘어간다. 연출은 사라지지 않고 남은 채로 암전에 덮인다.
+/// 시간 t = 연출 시작부터 지난 곡 시간(초) = 모든 노트 판정 뒤 곡 시간 그대로 (InGameEndTimeline.BannerTime, 판정 순간 0초에 시작, 12/3 저녁).
+/// 연출은 3.1초에 모두 멈추고, 3.5초에 암전이 시작되고 4.0초에 결과로 넘어간다. 연출은 사라지지 않고 남은 채로 암전에 덮인다.
 /// - 0~0.2 띠 scaleY 0 → 1 (easeOutCubic) · 0~0.35 반짝임 (0.05초 22% → 0.35초 0)
 /// - 0.08~0.38 글자 알파 0 → 1, 크기 1.15 → 1, 오른쪽 60px → 0 (easeOutCubic)
 /// - 0~0.3 시계 나타남 · 0~1.0 분침 −720° → 0°, 시침 −60° → 0° (easeOutQuad) · 점선 원 초당 20°
 /// - 0~0.8 라인 빛 기둥 0 → 620 (easeOutCubic) · 0.25~0.4 캡슐 나타남 · 0.3~1.0 개수 0 → 전체 (easeOutCubic)
 /// - 1.0~1.35 12시 강조 p = sin(π·진행도): 시계 1 + 0.05p, 흰 테두리 · 12시 점 0.9p, 글자 1 + 0.08p · 밝기 +45%p, 반짝임 +10%p
 /// - 1.0~1.55 퍼지는 링 170 → 280 (easeOutCubic), 알파 90% → 0 · 1.0~1.6 빛 줄기
-/// - 1.1~ 빛 알갱이 30개 (시작 1.1~1.7초, 수명 0.9~1.4초, 위로 170px, 알파 sin(π·수명 진행도) × 90%). 늦어도 SettleSeconds(3.1초)에 다 끝난다
+/// - 1.1 · 1.6 · 2.1~ 시간의 파문 고리 3개 (각 1.0초, 반지름 170 → 320 easeOutCubic, 한 줄 · 두께 3 → 1 선형, 판정 색 85% × (1 − 진행도)). 마지막 고리가 SettleSeconds(3.1초)에 끝난다
 /// - 그 뒤(사라짐 없음, 12/3): 띠 · 글자 · 시계 · 캡슐 알파 1, 라인 빛 기둥 · 콤보 숫자도 흐려지지 않고 그대로, 바깥 점선 원만 계속 돈다
 /// </summary>
 public class ClearBannerTimeline
 {
-    /// <summary>빛 알갱이 시작 · 수명 범위 (초)</summary>
-    public const float MoteStartMin = 1.1f;
-    public const float MoteStartMax = 1.7f;
-    public const float MoteLifeMin = 0.9f;
-    public const float MoteLifeMax = 1.4f;
+    /// <summary>시간의 파문 고리 수 · 첫 고리 시작 (초, 12시 강조 직후) · 고리 사이 간격 (초) · 한 고리 길이 (초)</summary>
+    public const int RippleCount = 3;
+    public const float RippleFirstStart = 1.1f;
+    public const float RippleInterval = 0.5f;
+    public const float RippleDuration = 1.0f;
+    /// <summary>선 반지름 (px, 선 가운데 기준, 시계 가운데에서 퍼진다)</summary>
+    public const float RippleStartRadius = 170f;
+    public const float RippleEndRadius = 320f;
+    /// <summary>선 두께 (px, 진행도에 따라 선형으로 가늘어진다. UIRingGraphic이 반지름과 상관없이 이 두께로 그린다)</summary>
+    public const float RippleStartThickness = 3f;
+    public const float RippleEndThickness = 1f;
+    /// <summary>선 처음 알파</summary>
+    public const float RippleMaxAlpha = 0.85f;
+
+    /// <summary>고리 시작 · 끝 시각 비교에서 봐주는 float 반올림 오차 (초)</summary>
+    public const float RippleTimeEpsilon = 1e-4f;
 
     /// <summary>
-    /// 모든 움직임(빛 알갱이 마지막)이 끝나 남은 모습으로 멈추는 시각 (초) = 알갱이 시작 최대 + 수명 최대 (3.1).
-    /// 이 뒤로는 바깥 점선 원만 돈다. 판정 뒤 3.5초(연출 3.1초)에 암전이 시작되므로 암전 전에 다 멈춘다
+    /// 모든 움직임(마지막 고리)이 끝나 남은 모습으로 멈추는 시각 (초) = 마지막 고리 시작 2.1 + 1.0 = 3.1.
+    /// 이 뒤로는 바깥 점선 원만 돈다. 판정 뒤 3.5초(연출 3.1초)에 암전이 시작되므로 암전 시작과 함께 끝난다
     /// </summary>
-    public const float SettleSeconds = MoteStartMax + MoteLifeMax;
-    public const int MoteCount = 30;
-    /// <summary>빛 알갱이 시드 (고정이라 테스트가 재현된다)</summary>
-    public const int DefaultSeed = 1119;
+    public const float SettleSeconds = RippleFirstStart + RippleInterval * (RippleCount - 1) + RippleDuration;
 
     public const float BandDuration = 0.2f;
     public const float FlashPeakTime = 0.05f;
@@ -166,42 +174,6 @@ public class ClearBannerTimeline
     public const float BurstEndScale = 280f / 170f;
     public const float ShineStart = 1.0f;
     public const float ShineDuration = 0.6f;
-    public const float MoteRise = 170f;
-    public const float MoteMaxAlpha = 0.9f;
-
-    private readonly ClearMote[] motes;
-
-    /// <summary>빛 알갱이 30개 (시드 고정)</summary>
-    public ClearMote[] Motes => motes;
-
-    public ClearBannerTimeline(int seed = DefaultSeed)
-    {
-        motes = CreateMotes(seed);
-    }
-
-    /// <summary>
-    /// 빛 알갱이를 시드로 만든다: 시계 가운데 기준 x −140~+140, y 60~150 아래(UI 좌표 −60~−150), 크기 6~13,
-    /// 시작 MoteStartMin~Max(1.1~1.7초), 수명 MoteLifeMin~Max(0.9~1.4초), 둘 중 하나는 흰색.
-    /// </summary>
-    public static ClearMote[] CreateMotes(int seed)
-    {
-        System.Random random = new System.Random(seed);
-        ClearMote[] result = new ClearMote[MoteCount];
-        for (int i = 0; i < MoteCount; i++)
-        {
-            result[i] = new ClearMote
-            {
-                Start = new Vector2(Range(random, -140f, 140f), -Range(random, 60f, 150f)),
-                Size = Range(random, 6f, 13f),
-                StartTime = Range(random, MoteStartMin, MoteStartMax),
-                Life = Range(random, MoteLifeMin, MoteLifeMax),
-                White = random.NextDouble() < 0.5
-            };
-        }
-        return result;
-    }
-
-    private static float Range(System.Random random, float min, float max) => min + (float)random.NextDouble() * (max - min);
 
     /// <summary>숨김 상태 (Init · 재생 전)</summary>
     public static readonly ClearBannerFrame Hidden = new ClearBannerFrame
@@ -282,21 +254,41 @@ public class ClearBannerTimeline
         return Mathf.Min(count - 1, Mathf.FloorToInt(count * e));
     }
 
-    /// <summary>i번째 알갱이의 알파 (안 보이면 0)와 위치 (시계 가운데 기준)</summary>
-    public float MoteAt(int index, float t, out Vector2 position)
+    /// <summary>index번째 고리(0부터)가 시작하는 연출 시각 (초) = 1.1 + 0.5 × index</summary>
+    public static float RippleStart(int index) => RippleFirstStart + RippleInterval * index;
+
+    /// <summary>
+    /// index번째 고리의 t초(연출 시작 기준) 모습. 진행도 x = (t − 시작) / 1.0, 반지름 = Lerp(170, 320, easeOutCubic(x)),
+    /// 두께 = Lerp(3, 1, x), 알파 0.85(1 − x). 시작 전 · 끝난 뒤(x ≥ 1)는 숨김
+    /// </summary>
+    public static ClearRipple RippleAt(int index, float t)
     {
-        ClearMote m = motes[index];
-        float age = m.Life > 0f ? (t - m.StartTime) / m.Life : 1f;
-        position = m.Start + new Vector2(0f, MoteRise * Mathf.Clamp01(age));
-        if (t < 0f || age < 0f || age >= 1f) return 0f;
-        return Mathf.Sin(Mathf.PI * age) * MoteMaxAlpha;
+        ClearRipple r = new ClearRipple { Radius = RippleStartRadius, Thickness = RippleStartThickness };
+        if (index < 0 || index >= RippleCount || float.IsNaN(t)) return r;
+        float start = RippleStart(index);
+        if (t < start - RippleTimeEpsilon) return r;
+        // 끝은 시각끼리 비교하고 반올림 오차를 봐준다 (1.1 + 1.0이 float로 2.1000001이 되어 2.1초에 끝난 고리가 남지 않게)
+        float x = RippleDuration > 0f ? Mathf.Clamp01((t - start) / RippleDuration) : 1f;
+        if (t >= start + RippleDuration - RippleTimeEpsilon || x >= 1f)
+        {
+            r.Progress = 1f;
+            r.Radius = RippleEndRadius;
+            r.Thickness = RippleEndThickness;
+            return r;
+        }
+        r.Visible = true;
+        r.Progress = x;
+        r.Radius = Mathf.Lerp(RippleStartRadius, RippleEndRadius, EaseOutCubic(x));
+        r.Thickness = Mathf.Lerp(RippleStartThickness, RippleEndThickness, x);
+        r.Alpha = RippleMaxAlpha * (1f - x);
+        return r;
     }
 
-    /// <summary>t초에 보이는 알갱이 수</summary>
-    public int ActiveMoteCount(float t)
+    /// <summary>t초에 보이는 고리 수</summary>
+    public static int ActiveRippleCount(float t)
     {
         int n = 0;
-        for (int i = 0; i < motes.Length; i++) if (MoteAt(i, t, out _) > 0f) n++;
+        for (int i = 0; i < RippleCount; i++) if (RippleAt(i, t).Visible) n++;
         return n;
     }
 

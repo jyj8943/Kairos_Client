@@ -613,7 +613,7 @@ public class Canvas_InGame : UIBase
     }
 
     /// <summary>
-    /// 곡 끝 FULL COMBO / ALL PERFECT 연출을 준비한다 (모든 노트 판정 순간, InGameScene이 ClearBannerRules로 정해 넘긴다, 숨긴 채 판정 뒤 0.4초부터 보인다). None이면 띄우지 않는다.
+    /// 곡 끝 FULL COMBO / ALL PERFECT 연출을 준비한다 (모든 노트 판정 순간, InGameScene이 ClearBannerRules로 정해 넘긴다, 숨긴 채, 같은 프레임의 SetEndTime(0초)부터 보인다). None이면 띄우지 않는다.
     /// count = AP면 PERFECT 수, FC면 최대 콤보, total = 캡슐의 전체.
     /// </summary>
     public void PlayClear(ClearType type, int count, int total)
@@ -623,14 +623,15 @@ public class Canvas_InGame : UIBase
 
     /// <summary>
     /// 곡 끝 화면을 맞춘다 (waited = 모든 노트 판정 뒤 지난 곡 시간, 초 = 결과 대기 시간):
-    /// 0 ~ 0.4초 진행 시계 반짝, FC/AP 배너는 waited − 0.4 (InGameEndTimeline.BannerTime, 0 미만이면 숨김). 배너가 보이는 동안 기어 위 콤보 알파도 배너가 정한다
+    /// 모든 종류 0 ~ 0.4초 진행 시계 반짝, FC/AP는 같은 순간부터 배너 시간 = waited (InGameEndTimeline.BannerTime, 배너가 시계 위에 그려져 반짝은 배너 뒤).
+    /// 배너가 보이는 동안 기어 위 콤보 알파도 배너가 정한다
     /// </summary>
-    public void SetEndTime(float waited)
+    public void SetEndTime(ClearType type, float waited)
     {
         EndWaited = waited;
         ApplyEndFlash(InGameEndTimeline.EvaluateFlash(waited));
         if (clearBanner == null) return;
-        clearBanner.SetTime(InGameEndTimeline.BannerTime(waited));
+        clearBanner.SetTime(InGameEndTimeline.BannerTime(type, waited));
         if (clearBanner.Type != ClearType.None) comboText.SetAlphaOverride(clearBanner.Frame.Visible ? clearBanner.Frame.ComboAlpha : -1f);
     }
 

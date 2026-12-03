@@ -14,6 +14,8 @@ using UnityEngine.TestTools;
 /// </summary>
 public class ClearBannerPlayTests
 {
+    /// <summary>연출이 멈춘(3.1초) 뒤 · 암전(3.5초) 전에 남은 모습을 보는 판정 뒤 곡 시간 (초)</summary>
+    private const double HeldCheckSeconds = 3.3;
     private const string Song = TestCharts.OfficialSongId;
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     private const int NoteCount = 8;
@@ -123,17 +125,16 @@ public class ClearBannerPlayTests
         Assert.AreEqual(ClearType.AllPerfect, banner.Type, "보통 플레이 + 전부 PERFECT → ALL PERFECT");
         Assert.IsTrue(banner.IsPlaying);
         double judgedAt = Get<double>(scene, "allJudgedSongTime");
-        double bannerDelay = GameConstants.InGameEnd.BannerDelaySeconds;
 
-        // 연출 1.0초 (판정 뒤 1.4초): 바늘 12시 · 개수 전체 (곡 시간으로 지난 첫 프레임)
-        while (GameManager.Sound.SongTime < judgedAt + bannerDelay + 1.0)
+        // 연출 1.0초 (= 판정 뒤 1.0초, 판정 순간 시작): 바늘 12시 · 개수 전체 (곡 시간으로 지난 첫 프레임)
+        while (GameManager.Sound.SongTime < judgedAt + 1.0)
         {
             Assert.Less(Time.realtimeSinceStartup, deadline, "1.0초 대기 시간 초과");
             yield return null;
         }
         yield return null;
         float atNoon = banner.Elapsed;
-        Assert.That(atNoon, Is.InRange(1.0f, 1.2f), "연출 시작(판정 뒤 0.4초)부터 곡 시간으로 1.0초 뒤");
+        Assert.That(atNoon, Is.InRange(1.0f, 1.2f), "연출 시작(판정 순간)부터 곡 시간으로 1.0초 뒤");
         Assert.AreEqual(0f, Mathf.DeltaAngle(0f, banner.MinuteHand.rectTransform.localEulerAngles.z), 1e-3f, "분침 12시");
         Assert.AreEqual(0f, Mathf.DeltaAngle(0f, banner.HourHand.rectTransform.localEulerAngles.z), 1e-3f, "시침 12시");
         banner.CountText.ForceMeshUpdate();
@@ -148,15 +149,16 @@ public class ClearBannerPlayTests
         Assert.IsFalse(Get<bool>(scene, "isPaused"), "ESC로 일시정지되지 않음");
         Assert.IsFalse(GameManager.UI.HasOpenPopup, "일시정지 팝업 안 열림");
 
-        // 연출 2.7초 (판정 뒤 3.1초, 예전 사라짐 구간): 사라지지 않고 그대로 (전체 · 콤보 알파 1)
-        while (GameManager.Sound.SongTime < judgedAt + bannerDelay + 2.7)
+        // 연출 3.3초 (= 판정 뒤 3.3초, 연출이 3.1초에 멈춘 뒤 · 암전 3.5초 전): 사라지지 않고 그대로 (전체 · 콤보 알파 1)
+        while (GameManager.Sound.SongTime < judgedAt + HeldCheckSeconds)
         {
-            Assert.Less(Time.realtimeSinceStartup, deadline, "2.7초 대기 시간 초과");
+            Assert.Less(Time.realtimeSinceStartup, deadline, "3.3초 대기 시간 초과");
             yield return null;
         }
         yield return null;
         ClearBannerFrame held = banner.Frame;
-        Assert.IsTrue(held.Visible, "연출 2.7초 보임");
+        Assert.IsTrue(held.Visible, "연출 3.3초 보임");
+        Assert.AreEqual(0, banner.ActiveRippleCount, "연출 3.1초 뒤 고리 모두 꺼짐");
         Assert.AreEqual(1f, held.RootAlpha, 1e-4f, "사라지지 않음");
         float heldCombo = canvas.Combo.Group.alpha;
         Assert.AreEqual(1f, heldCombo, 1e-4f, "콤보 숫자 흐려지지 않음");
@@ -169,7 +171,7 @@ public class ClearBannerPlayTests
         Assert.GreaterOrEqual(finishedAfter, resultAt - 1e-6, "4초 뒤 결과로");
         Assert.Less(finishedAfter, resultAt + 0.1, "4초에 바로 결과로");
         Debug.Log($"[ClearBannerPlayTest] B1 보통 플레이 AP: 연출 AllPerfect, 연출 1.0초 확인 시각 {atNoon:0.000}초(분침·시침 0°, 개수 {NoteCount}/{NoteCount}), ESC 무시, " +
-                  $"연출 2.7초 전체 알파 {held.RootAlpha:0.00} · 콤보 알파 {heldCombo:0.00}, 결과 진입 = 판정 뒤 곡 시간 {finishedAfter:0.000}초 (재생 배율 x{TestSpeed.CurrentRate})");
+                  $"연출 {HeldCheckSeconds}초 전체 알파 {held.RootAlpha:0.00} · 콤보 알파 {heldCombo:0.00}, 결과 진입 = 판정 뒤 곡 시간 {finishedAfter:0.000}초 (재생 배율 x{TestSpeed.CurrentRate})");
     }
 
     [UnityTest]

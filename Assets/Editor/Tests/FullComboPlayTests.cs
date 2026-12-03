@@ -119,9 +119,9 @@ public class FullComboPlayTests
             yield return null;
         }
 
-        // 개수가 다 올라간 뒤(연출 1.0초 = 판정 뒤 0.4초에 시작하는 연출의 1.0초)의 캡슐 글자
+        // 개수가 다 올라간 뒤(연출 1.0초 = 판정 순간 시작하는 연출의 1.0초)의 캡슐 글자
         double judgedAt = GameManager.Sound.SongTime;
-        while (GameManager.Sound.SongTime < judgedAt + GameConstants.InGameEnd.BannerDelaySeconds + 1.3)
+        while (GameManager.Sound.SongTime < judgedAt + 1.3)
         {
             Assert.Less(Time.realtimeSinceStartup, deadline, "연출 대기 시간 초과");
             yield return null;
