@@ -12,6 +12,7 @@ using UnityEngine.UI;
 /// - 버튼 OnClick은 인스펙터가 아니라 Init()에서 코드로 연결한다.
 /// - 플레이 → 곡 선택, 에디터 → 곡 선택 나만의 채보 탭 (기획서 3-1, 11/18), 설정 → 공용 설정 창(GameManager.UI.OpenSettings), 종료 → 확인 팝업 → 게임 종료 (Unity 에디터에서는 플레이 모드 종료).
 /// - 키보드 이동(↑↓, Enter)은 EventSystem이 맡는다. ESC(TitleScene.OnBack)는 종료 확인 팝업을 연다 (RequestQuit).
+/// - 선택은 클릭 · ↑↓로만 바뀐다. 마우스를 올리기만 해서는 선택 · 강조 · 이동 소리가 바뀌지 않는다 (메뉴 버튼에 UISelectOnHover를 붙이지 않음, 곡 선택 채보 목록과 같게, 12/3).
 /// - 아래쪽 키 안내 줄(KeyGuideBar): ↑↓ 이동 · Enter 선택 · ESC 종료.
 /// - 메뉴 버튼은 한글 + 영문 작은 글씨(GameConstants.Title), 선택된 버튼만 UISelectHighlight로 강조한다 (기획서 3-2, 11/17 개편).
 /// - 입장 연출 (11/30, 와이어프레임 22_Title_Intro): 부트 후 첫 입장에서만 (TitleScene이 진입 데이터로 정해 PrepareIntro · PlayIntro).

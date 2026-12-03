@@ -7,7 +7,7 @@ using UnityEngine.UI;
 /// 선택된 버튼을 강조한다 (기획서 3-2 타이틀 메뉴). 여러 버튼에 붙이는 공용 컴포넌트.
 /// - 선택: 하늘색 반투명 바탕 + 왼쪽 포인트색 막대 + 한글 흰색 Bold + 영문 포인트색
 /// - 선택 안 됨: 바탕·막대 없이 글자만 (한글 흰색 약 70%, 영문 흰색 약 45%)
-/// - EventSystem 선택(ISelectHandler·IDeselectHandler)을 따른다. 마우스를 올리면 선택(UISelectOnHover), 팝업이 닫히면 선택 복구(UIPopup·UISelectionKeeper)가 그대로 강조로 이어진다.
+/// - EventSystem 선택(ISelectHandler·IDeselectHandler)만 따른다 (클릭 · ↑↓, 팝업이 닫히면 선택 복구 UIPopup·UISelectionKeeper). 마우스를 올리기만 해서는 바뀌지 않는다 (타이틀 메뉴에는 UISelectOnHover를 붙이지 않는다, 12/3).
 /// - 바탕은 버튼 자신의 Image 색으로 칠한다 (바탕을 숨길 때도 알파만 0으로 두어 클릭은 그대로 받는다). Button의 Color Tint는 그 위에 곱해진다.
 /// - 색·불투명도는 GameConstants.SelectHighlight에 둔다. 처음 상태는 화면 Init()에서 Sync()로 맞춘다.
 /// </summary>

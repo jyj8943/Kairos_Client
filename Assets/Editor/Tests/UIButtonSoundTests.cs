@@ -27,6 +27,17 @@ public class UIButtonSoundTests
         Assert.IsFalse(UIButtonSound.ShouldPlayMove(axis, true, false), "로딩 중");
         Assert.IsFalse(UIButtonSound.ShouldPlayMove(axis, false, true), "팝업에 막힌 뒤 화면 버튼");
         Assert.IsFalse(UIButtonSound.ShouldPlayMove(new BaseEventData(null), false, false), "코드 선택");
+
+        // 마우스로 눌러 바뀐 선택: 클릭 소리 버튼이면 이동 0 (뗄 때 클릭 하나), 클릭 소리를 끈 버튼 · 입력칸은 이동 1. 올리기만 한 선택은 그대로 1
+        PointerEventData press = new PointerEventData(null) { eligibleForClick = true };
+        PointerEventData hover = new PointerEventData(null) { eligibleForClick = false };
+        Assert.IsTrue(UIButtonSound.IsPressSelection(press));
+        Assert.IsFalse(UIButtonSound.IsPressSelection(hover));
+        Assert.IsFalse(UIButtonSound.IsPressSelection(new AxisEventData(null)));
+        Assert.IsFalse(UIButtonSound.ShouldPlayMove(press, false, false, true), "눌러 선택 · 클릭 소리 버튼");
+        Assert.IsTrue(UIButtonSound.ShouldPlayMove(press, false, false, false), "눌러 선택 · 클릭 소리 없는 버튼");
+        Assert.IsTrue(UIButtonSound.ShouldPlayMove(hover, false, false, true), "올려 선택 (UISelectOnHover)");
+        Assert.IsTrue(UIButtonSound.ShouldPlayMove(new AxisEventData(null), false, false, true), "↑↓");
     }
 
     [Test]
