@@ -501,4 +501,131 @@ public class PlayerDataTests
         Assert.AreEqual(3.5f, s.editorTestPlayMultiplier, SpeedDelta);
         Assert.AreEqual(GameConstants.Play.DefaultScrollMultiplier, s.scrollMultiplier, SpeedDelta, "일반 배속은 그대로");
     }
+
+    // ───── 에디터 그리드 높이 · 박자 스냅 (12/3) ─────
+
+    /// <summary>그리드 높이 정리: 범위 0.5 ~ 4.0 · 0.25 단위, NaN · 무한 · 0 이하는 기본 1.0</summary>
+    [Test]
+    public void SanitizeEditorGridHeight_RangeStepInvalid()
+    {
+        float[] inputs = { 9.0f, -1f, float.NaN, 1.1f, 0f, float.PositiveInfinity, 0.3f, 2.0f, 1.13f, 3.9f, 0.5f, 4.0f };
+        float[] expected = { 4.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.5f, 2.0f, 1.25f, 4.0f, 0.5f, 4.0f };
+        System.Text.StringBuilder sb = new System.Text.StringBuilder("[PlayerDataTest] 그리드 높이 정리: ");
+        for (int i = 0; i < inputs.Length; i++)
+        {
+            float result = PlayerDataRules.SanitizeEditorGridHeight(inputs[i]);
+            Assert.AreEqual(expected[i], result, 1e-6f, $"{inputs[i]} → {expected[i]}");
+            float steps = result / GameConstants.Editor.GridHeightStep;
+            Assert.AreEqual(Mathf.Round(steps), steps, 1e-5f, "0.25 단위");
+            sb.Append($"{inputs[i]} → {result}, ");
+        }
+        Assert.AreEqual(GameConstants.Editor.DefaultGridHeight, PlayerDataRules.SanitizeEditorGridHeight(float.NaN));
+        Debug.Log(sb.ToString());
+    }
+
+    /// <summary>박자 스냅 정리: SnapOptions에 있으면 그대로, 없으면 기본 4 (목록에서 찾는다)</summary>
+    [Test]
+    public void SanitizeEditorSnapDivision_OnlyListedOptions()
+    {
+        foreach (GameConstants.Editor.SnapOption option in GameConstants.Editor.SnapOptions)
+            Assert.AreEqual(option.Division, PlayerDataRules.SanitizeEditorSnapDivision(option.Division), $"목록의 {option.Division} 그대로");
+        int[] inputs = { 5, 0, -4, 16, 7, 32 };
+        int[] expected = { 4, 4, 4, 16, 4, 4 };
+        for (int i = 0; i < inputs.Length; i++)
+            Assert.AreEqual(expected[i], PlayerDataRules.SanitizeEditorSnapDivision(inputs[i]), $"{inputs[i]} → {expected[i]}");
+        Assert.AreEqual(GameConstants.Editor.DefaultSnapDivision, PlayerDataRules.SanitizeEditorSnapDivision(5));
+        Debug.Log("[PlayerDataTest] 박자 스냅 정리: 5 → 4, 0 → 4, −4 → 4, 16 → 16, 7 → 4, 32 → 4 (목록 8개는 그대로)");
+    }
+
+    /// <summary>SanitizeLastSelection이 두 값을 고치고 log에 남긴다. 맞는 값이면 log 없음</summary>
+    [Test]
+    public void SanitizeLastSelection_EditorGrid_FixesAndLogs()
+    {
+        LastSelectionSaveData s = new LastSelectionSaveData { editorGridHeight = 9f, editorSnapDivision = 5 };
+        List<string> log = new List<string>();
+        PlayerDataRules.SanitizeLastSelection(s, log);
+        Assert.AreEqual(4f, s.editorGridHeight, 1e-6f);
+        Assert.AreEqual(4, s.editorSnapDivision);
+        Assert.IsTrue(log.Exists(x => x.Contains("editorGridHeight")), "그리드 높이 고친 log");
+        Assert.IsTrue(log.Exists(x => x.Contains("editorSnapDivision")), "스냅 고친 log");
+
+        LastSelectionSaveData ok = new LastSelectionSaveData { editorGridHeight = 2f, editorSnapDivision = 8 };
+        List<string> none = new List<string>();
+        PlayerDataRules.SanitizeLastSelection(ok, none);
+        Assert.AreEqual(2f, ok.editorGridHeight, 1e-6f);
+        Assert.AreEqual(8, ok.editorSnapDivision);
+        Assert.IsFalse(none.Exists(x => x.Contains("editorGrid") || x.Contains("editorSnap")), "맞는 값이면 log 없음");
+        Debug.Log($"[PlayerDataTest] SanitizeLastSelection log: {string.Join(" / ", log)}");
+    }
+
+    /// <summary>기본값 (첫 실행 · 예전 저장 파일) = 1.0 · 4, Clone · CopyFrom이 두 값을 옮긴다</summary>
+    [Test]
+    public void LastSelection_EditorGrid_DefaultCloneCopyFrom()
+    {
+        LastSelectionSaveData s = new LastSelectionSaveData();
+        Assert.AreEqual(GameConstants.Editor.DefaultGridHeight, s.editorGridHeight, "처음 1.0");
+        Assert.AreEqual(GameConstants.Editor.DefaultSnapDivision, s.editorSnapDivision, "처음 4");
+
+        s.editorGridHeight = 2f;
+        s.editorSnapDivision = 8;
+        LastSelectionSaveData clone = s.Clone();
+        Assert.AreEqual(2f, clone.editorGridHeight);
+        Assert.AreEqual(8, clone.editorSnapDivision);
+        clone.editorGridHeight = 3f;
+        Assert.AreEqual(2f, s.editorGridHeight, "복사본을 바꿔도 원본 그대로");
+
+        LastSelectionSaveData target = new LastSelectionSaveData();
+        target.CopyFrom(s);
+        Assert.AreEqual(2f, target.editorGridHeight);
+        Assert.AreEqual(8, target.editorSnapDivision);
+    }
+
+    /// <summary>TrySetEditorGrid: 메모리 값만 바꾸고 바뀌었는지 돌려준다, IsEditorGridChanged: 기준 값과 다르면 저장할 때</summary>
+    [Test]
+    public void TrySetEditorGrid_ReturnsChanged_IsEditorGridChanged()
+    {
+        LastSelectionSaveData s = new LastSelectionSaveData();
+        Assert.IsFalse(PlayerDataRules.TrySetEditorGrid(s, 1f, 4), "기본값과 같으면 false");
+        Assert.IsTrue(PlayerDataRules.TrySetEditorGrid(s, 2f, 4), "높이만 바뀜");
+        Assert.IsTrue(PlayerDataRules.TrySetEditorGrid(s, 2f, 8), "스냅만 바뀜");
+        Assert.IsFalse(PlayerDataRules.TrySetEditorGrid(s, 2f, 8), "같은 값");
+        Assert.IsTrue(PlayerDataRules.TrySetEditorGrid(s, 9f, 5), "범위 밖 · 목록 밖은 정리해 넣음");
+        Assert.AreEqual(4f, s.editorGridHeight, 1e-6f);
+        Assert.AreEqual(4, s.editorSnapDivision);
+
+        Assert.IsTrue(PlayerDataRules.IsEditorGridChanged(s, 1f, 4), "높이가 기준과 다름");
+        Assert.IsFalse(PlayerDataRules.IsEditorGridChanged(s, 4f, 4), "기준과 같으면 저장하지 않음");
+        Assert.IsTrue(PlayerDataRules.IsEditorGridChanged(s, 4f, 8), "스냅이 기준과 다름");
+    }
+
+    /// <summary>저장 · 불러오기: 두 값이 PlayerData.json에 남고, 예전 파일(필드 없음)은 기본값, 잘못된 값은 정리된다</summary>
+    [Test]
+    public void SaveThenLoad_KeepsEditorGrid_OldFileDefaults_BadValuesSanitized()
+    {
+        PlayerData data = Sample();
+        Assert.IsTrue(PlayerDataRules.TrySetEditorGrid(data.lastSelection, 2f, 8));
+        PlayerDataStore store = new PlayerDataStore(filePath);
+        Assert.IsTrue(store.Save(data));
+        string json = File.ReadAllText(filePath);
+        StringAssert.Contains("\"editorGridHeight\": 2.0", json);
+        StringAssert.Contains("\"editorSnapDivision\": 8", json);
+        store.Load(out PlayerData loaded);
+        PlayerData reloaded = PlayerDataRules.Sanitize(loaded);
+        Assert.AreEqual(2f, reloaded.lastSelection.editorGridHeight, 1e-6f);
+        Assert.AreEqual(8, reloaded.lastSelection.editorSnapDivision);
+
+        File.WriteAllText(filePath, @"{ ""version"": 1, ""lastSelection"": { ""scrollMultiplier"": 2.0 } }");
+        store.Load(out PlayerData old);
+        PlayerData oldSanitized = PlayerDataRules.Sanitize(old);
+        Assert.AreEqual(GameConstants.Editor.DefaultGridHeight, oldSanitized.lastSelection.editorGridHeight, "예전 파일 → 1.0");
+        Assert.AreEqual(GameConstants.Editor.DefaultSnapDivision, oldSanitized.lastSelection.editorSnapDivision, "예전 파일 → 4");
+
+        File.WriteAllText(filePath, @"{ ""version"": 1, ""lastSelection"": { ""editorGridHeight"": 1.1, ""editorSnapDivision"": -4 } }");
+        store.Load(out PlayerData bad);
+        PlayerData badSanitized = PlayerDataRules.Sanitize(bad);
+        Assert.AreEqual(1f, badSanitized.lastSelection.editorGridHeight, 1e-6f, "1.1 → 1.0");
+        Assert.AreEqual(4, badSanitized.lastSelection.editorSnapDivision, "−4 → 4");
+        int gridAt = json.IndexOf("\"editorGridHeight\"", System.StringComparison.Ordinal);
+        Debug.Log($"[PlayerDataTest] 저장 JSON: {json.Substring(gridAt, json.IndexOf('\n', json.IndexOf("\"editorSnapDivision\"", System.StringComparison.Ordinal)) - gridAt).Replace("\n", " ").Replace("  ", "")}");
+    }
 }

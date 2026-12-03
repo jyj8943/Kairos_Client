@@ -32,6 +32,9 @@ public class PlayerDataManager : MonoSingleton<PlayerDataManager>, IGameModule
     /// <summary>마지막 Save가 성공했으면 true (확인용)</summary>
     public bool LastSaveSucceeded { get; private set; }
 
+    /// <summary>Save가 파일 쓰기를 시도한 횟수 (확인용: 에디터 그리드 값을 여러 번 바꾸는 동안 늘지 않아야 한다)</summary>
+    public int SaveCount { get; private set; }
+
     /// <summary>지금 들고 있는 기록 목록 (확인용, 고치지 않는다)</summary>
     public IReadOnlyList<ChartRecordData> Records => book != null ? (IReadOnlyList<ChartRecordData>)book.Records : Array.Empty<ChartRecordData>();
 
@@ -138,6 +141,7 @@ public class PlayerDataManager : MonoSingleton<PlayerDataManager>, IGameModule
         data.records = book.Records;
         data.savedAt = PlayerDataRules.FormatTime(DateTime.UtcNow);
 
+        SaveCount++;
         LastSaveSucceeded = store.Save(data);
         if (LastSaveSucceeded)
             Debug.Log($"{LogPrefix} 저장했습니다: 기록 {data.records.Count}개, savedAt {data.savedAt}, {store.FilePath}", this);
@@ -203,6 +207,41 @@ public class PlayerDataManager : MonoSingleton<PlayerDataManager>, IGameModule
         if (!PlayerDataRules.TrySetEditorShowTestResult(data.lastSelection, value)) return false;
 
         Debug.Log($"{LogPrefix} 테스트 후 결과 보기 {(value ? "켜짐" : "꺼짐")} 저장", this);
+        return Save();
+    }
+
+    /// <summary>저장된 마지막 에디터 그리드 높이 배율 (정리한 값). Init 전이거나 저장된 값이 없으면 기본값(1.0)</summary>
+    public float LastEditorGridHeight => data != null && data.lastSelection != null
+        ? PlayerDataRules.SanitizeEditorGridHeight(data.lastSelection.editorGridHeight)
+        : GameConstants.Editor.DefaultGridHeight;
+
+    /// <summary>저장된 마지막 에디터 박자 스냅 n (SnapOptions 중 하나). Init 전이거나 저장된 값이 없으면 기본값(4)</summary>
+    public int LastEditorSnapDivision => data != null && data.lastSelection != null
+        ? PlayerDataRules.SanitizeEditorSnapDivision(data.lastSelection.editorSnapDivision)
+        : GameConstants.Editor.DefaultSnapDivision;
+
+    /// <summary>
+    /// 마지막 에디터 그리드 높이 · 박자 스냅을 메모리 값(lastSelection)에만 바꾼다 (Ctrl + 휠 · 스냅 드롭다운마다). 파일에는 쓰지 않는다.
+    /// 파일 저장은 에디터를 떠날 때 · 게임을 닫을 때 SaveEditorGridIfChanged로 한 번.
+    /// </summary>
+    /// <returns>둘 중 하나라도 바뀌었으면 true</returns>
+    public bool SetLastEditorGrid(float gridHeight, int snapDivision)
+    {
+        if (data == null) return false;
+        if (data.lastSelection == null) data.lastSelection = new LastSelectionSaveData();
+        return PlayerDataRules.TrySetEditorGrid(data.lastSelection, gridHeight, snapDivision);
+    }
+
+    /// <summary>
+    /// 에디터 그리드 높이 · 박자 스냅이 기준 값(에디터에 들어왔을 때 · 마지막 저장 때)과 다르면 파일에 저장한다. 같으면 쓰지 않는다.
+    /// </summary>
+    /// <returns>저장했으면 true</returns>
+    public bool SaveEditorGridIfChanged(float baseGridHeight, int baseSnapDivision)
+    {
+        if (data == null || data.lastSelection == null) return false;
+        if (!PlayerDataRules.IsEditorGridChanged(data.lastSelection, baseGridHeight, baseSnapDivision)) return false;
+
+        Debug.Log($"{LogPrefix} 마지막 에디터 그리드 높이 x{data.lastSelection.editorGridHeight:0.00} · 박자 스냅 1/{data.lastSelection.editorSnapDivision} 저장", this);
         return Save();
     }
 

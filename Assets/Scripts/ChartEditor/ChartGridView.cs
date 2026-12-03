@@ -128,6 +128,7 @@ public class ChartGridView : MonoBehaviour
 
     /// <summary>
     /// 곡 길이와 박 ↔ 시간 변환으로 그리드를 초기화한다. 0박, 기본 스냅, 기본 높이에서 시작한다.
+    /// 마지막으로 쓴 스냅 · 높이(PlayerData)나 테스트 플레이 전 값은 EditorScene이 Init 뒤에 SetSnap · SetGridHeight로 넣는다.
     /// </summary>
     /// <param name="timing">높이 계산에 쓰는 박 ↔ 시간 변환 (편집 중인 채보의 BPM·offset). null이면 120 BPM으로 본다</param>
     public void Init(float totalBeats, TimingMap timing)

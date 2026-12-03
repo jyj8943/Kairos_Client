@@ -89,6 +89,8 @@ public static class PlayerDataRules
     /// 마지막 선택 값을 정리한다 (기획서 2-4 「마지막 선택」 11/18, 탭마다 한 칸). 넘긴 s를 고친다.
     /// - 배속: 1.0 ~ 8.0 범위·0.1 단위로 (ScrollSpeedRules)
     /// - 배경 밝기: 단계(0 · 25 · 50 · 75 · 100)에 없으면 가장 가까운 단계로 (BackgroundBrightnessRules)
+    /// - 에디터 그리드 높이: 0.5 ~ 4.0으로 자르고 0.25 단위로, NaN · 0 이하는 기본 1.0 (SanitizeEditorGridHeight)
+    /// - 에디터 박자 스냅: SnapOptions에 있으면 그대로, 없으면 기본 4 (SanitizeEditorSnapDivision)
     /// - 칸이 없으면(null) 빈 칸, ID가 null이면 빈 문자열
     /// - 채보만 있고 곡이 없는 칸은 비운다. 나만의 채보 칸의 "곡만 있음"은 그 곡의 + 줄이라 그대로 둔다 (공식 칸은 그 곡의 가장 낮은 난이도)
     /// 곡·채보가 실제로 있는지는 곡 선택에 들어올 때 ResolveTab으로 확인한다 (없으면 빈 값 → 그 탭의 첫 정지점).
@@ -106,6 +108,14 @@ public static class PlayerDataRules
         float testSpeed = SanitizeScrollMultiplier(s.editorTestPlayMultiplier);
         if (!testSpeed.Equals(s.editorTestPlayMultiplier)) log?.Add($"lastSelection.editorTestPlayMultiplier {s.editorTestPlayMultiplier} → {testSpeed}");
         s.editorTestPlayMultiplier = testSpeed;
+
+        float gridHeight = SanitizeEditorGridHeight(s.editorGridHeight);
+        if (!gridHeight.Equals(s.editorGridHeight)) log?.Add($"lastSelection.editorGridHeight {s.editorGridHeight} → {gridHeight}");
+        s.editorGridHeight = gridHeight;
+
+        int snap = SanitizeEditorSnapDivision(s.editorSnapDivision);
+        if (snap != s.editorSnapDivision) log?.Add($"lastSelection.editorSnapDivision {s.editorSnapDivision} → {snap}");
+        s.editorSnapDivision = snap;
 
         foreach (ChartType type in new[] { ChartType.Official, ChartType.Custom })
         {
@@ -246,6 +256,50 @@ public static class PlayerDataRules
         if (ScrollSpeedRules.ToSteps(speed) == ScrollSpeedRules.ToSteps(s.editorTestPlayMultiplier)) return false;
         s.editorTestPlayMultiplier = speed;
         return true;
+    }
+
+    /// <summary>
+    /// 에디터 그리드 높이 배율을 정리한다: NaN · 무한 · 0 이하는 기본값(1.0), 그 밖은 MinGridHeight ~ MaxGridHeight로 자른 뒤 GridHeightStep(0.25) 단위로 맞춘다.
+    /// </summary>
+    public static float SanitizeEditorGridHeight(float value)
+    {
+        if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0f) return GameConstants.Editor.DefaultGridHeight;
+        float step = GameConstants.Editor.GridHeightStep;
+        float clamped = Mathf.Clamp(value, GameConstants.Editor.MinGridHeight, GameConstants.Editor.MaxGridHeight);
+        float snapped = Mathf.Round(clamped / step) * step;
+        return Mathf.Clamp(snapped, GameConstants.Editor.MinGridHeight, GameConstants.Editor.MaxGridHeight);
+    }
+
+    /// <summary>
+    /// 에디터 박자 스냅을 정리한다: GameConstants.Editor.SnapOptions 목록에 있는 n이면 그대로, 없으면 기본값(DefaultSnapDivision).
+    /// </summary>
+    public static int SanitizeEditorSnapDivision(int value)
+    {
+        foreach (GameConstants.Editor.SnapOption option in GameConstants.Editor.SnapOptions)
+            if (option.Division == value) return value;
+        return GameConstants.Editor.DefaultSnapDivision;
+    }
+
+    /// <summary>
+    /// 마지막 에디터 그리드 높이 · 박자 스냅을 바꾼다 (정리한 값으로, 메모리 값만). 둘 중 하나라도 바뀌었으면 true.
+    /// 파일 저장은 호출하는 쪽이 정한다 (에디터를 떠날 때 · 게임을 닫을 때 한 번).
+    /// </summary>
+    public static bool TrySetEditorGrid(LastSelectionSaveData s, float gridHeight, int snapDivision)
+    {
+        float height = SanitizeEditorGridHeight(gridHeight);
+        int snap = SanitizeEditorSnapDivision(snapDivision);
+        if (Mathf.Approximately(height, s.editorGridHeight) && snap == s.editorSnapDivision) return false;
+        s.editorGridHeight = height;
+        s.editorSnapDivision = snap;
+        return true;
+    }
+
+    /// <summary>
+    /// 에디터 그리드 높이 · 박자 스냅이 기준 값(에디터에 들어왔을 때 · 마지막으로 저장했을 때)과 다른지. 다르면 파일에 저장할 때다.
+    /// </summary>
+    public static bool IsEditorGridChanged(LastSelectionSaveData s, float baseGridHeight, int baseSnapDivision)
+    {
+        return !Mathf.Approximately(s.editorGridHeight, baseGridHeight) || s.editorSnapDivision != baseSnapDivision;
     }
 
     /// <summary>

@@ -17,6 +17,9 @@ using UnityEngine;
 ///   목록 줄 클릭 → 그 구간으로 이동, Btn_ResetBpm → 확인 팝업 → 곡 BPM 구간으로 되돌리기.
 ///   구간이 바뀌면(세션 OnTimingChanged, 실행 취소 포함) 그리드·목록·타임라인을 다시 맞추고, 재생 중이면 그 자리에서 다시 재생한다.
 /// - 도구 단축키 1 · 2는 롱노트를 드래그하는 중이면 무시한다.
+/// - 그리드 높이 · 박자 스냅 (12/3): 바꿀 때마다 PlayerData(lastSelection.editorGridHeight · editorSnapDivision) 메모리 값만 바꾸고,
+///   에디터를 떠날 때(OnExit: 곡 선택 · 테스트 플레이) · 게임을 닫을 때(OnApplicationQuit) 저장 값과 다르면 한 번 저장한다.
+///   들어올 때는 테스트 플레이에서 돌아오면 그 전 값, 그 밖은 마지막으로 쓴 값으로 시작한다 (채보마다가 아니라 에디터 전체에 한 값).
 /// </summary>
 public class EditorScene : SceneBase
 {
@@ -53,6 +56,10 @@ public class EditorScene : SceneBase
 
     /// <summary>다른 씬(곡 선택·인게임)으로 이동을 시작했으면 true</summary>
     private bool isLeaving;
+
+    /// <summary>파일에 저장된 그리드 높이 · 박자 스냅 (에디터에 들어왔을 때 · 마지막 저장 때). 나갈 때 이 값과 다르면 저장한다</summary>
+    private float savedGridHeight;
+    private int savedSnapDivision;
 
     /// <summary>
     /// 에디터 씬 초기화. 채보 정보와 곡을 정하고
@@ -106,12 +113,15 @@ public class EditorScene : SceneBase
 
         // 그리드 높이는 편집에 쓰는 박 ↔ 시간 변환(채보를 열었으면 채보 BPM)으로 정한다
         grid.Init(session.TotalBeats, session.Timing);
-        if (restore != null)
-        {
-            grid.SetSnap(restore.snapDivision);
-            grid.SetGridHeight(restore.gridHeightScale);
-            grid.SetCurrentBeat(restore.currentBeat);
-        }
+        // 그리드 높이 · 박자 스냅: 테스트 플레이에서 돌아왔으면 그 전 값, 그 밖(곡 선택 · 새 채보 · 게임을 새로 켬)은 마지막으로 쓴 값 (에디터 전체에 한 값)
+        savedGridHeight = PlayerDataManager.HasInstance ? GameManager.PlayerData.LastEditorGridHeight : GameConstants.Editor.DefaultGridHeight;
+        savedSnapDivision = PlayerDataManager.HasInstance ? GameManager.PlayerData.LastEditorSnapDivision : GameConstants.Editor.DefaultSnapDivision;
+        grid.SetSnap(restore != null ? restore.snapDivision : savedSnapDivision);
+        grid.SetGridHeight(restore != null ? restore.gridHeightScale : savedGridHeight);
+        if (restore != null) grid.SetCurrentBeat(restore.currentBeat);
+        RememberGridSettings();
+        Debug.Log($"[EditorScene] 그리드 시작 값 ({(restore != null ? "테스트 플레이 전 값" : "마지막으로 쓴 값")}): 높이 x{grid.GridHeightScale:0.00} · 박자 스냅 1/{grid.SnapDivision} " +
+                  $"(저장 값 x{savedGridHeight:0.00} · 1/{savedSnapDivision})", this);
 
         noteLayer.Init(grid, session);
         bpmSectionLayer.Init(grid, session);
@@ -186,12 +196,21 @@ public class EditorScene : SceneBase
     /// </summary>
     public override void OnExit()
     {
+        SaveGridSettings();
         StopEditorSound(false);
         if (canvas != null) canvas.DisableInput();
 #if UNITY_EDITOR
         if (songTuning != null) songTuning.DisableInput();
 #endif
         UnsubscribeCanvasEvents();
+    }
+
+    /// <summary>
+    /// 에디터에서 게임을 바로 닫을 때(창 닫기 · Alt+F4)도 그리드 높이 · 박자 스냅을 남긴다 (PlayerDataManager는 종료 때 저장하지 않는다).
+    /// </summary>
+    private void OnApplicationQuit()
+    {
+        SaveGridSettings();
     }
 
     private void OnDestroy()
@@ -229,6 +248,7 @@ public class EditorScene : SceneBase
         canvas.SeekReleased += OnSeekReleased;
         canvas.MetronomeChanged += playback.SetMetronome;
         canvas.KeySoundChanged += playback.SetKeySound;
+        canvas.GridSettingsChanged += RememberGridSettings;
     }
 
     private void UnsubscribeCanvasEvents()
@@ -248,6 +268,27 @@ public class EditorScene : SceneBase
         canvas.SeekReleased -= OnSeekReleased;
         canvas.MetronomeChanged -= playback.SetMetronome;
         canvas.KeySoundChanged -= playback.SetKeySound;
+        canvas.GridSettingsChanged -= RememberGridSettings;
+    }
+
+    /// <summary>
+    /// 지금 그리드 높이 · 박자 스냅을 마지막 값으로 기억한다 (PlayerData 메모리 값만, 파일은 나갈 때 SaveGridSettings).
+    /// </summary>
+    private void RememberGridSettings()
+    {
+        if (!PlayerDataManager.HasInstance || grid == null) return;
+        GameManager.PlayerData.SetLastEditorGrid(grid.GridHeightScale, grid.SnapDivision);
+    }
+
+    /// <summary>
+    /// 그리드 높이 · 박자 스냅이 저장 값과 다르면 파일에 한 번 저장한다 (곡 선택으로 나가기 · 테스트 플레이로 가기 · 게임 닫기).
+    /// </summary>
+    private void SaveGridSettings()
+    {
+        if (!isReady || !PlayerDataManager.HasInstance) return;
+        if (!GameManager.PlayerData.SaveEditorGridIfChanged(savedGridHeight, savedSnapDivision)) return;
+        savedGridHeight = GameManager.PlayerData.LastEditorGridHeight;
+        savedSnapDivision = GameManager.PlayerData.LastEditorSnapDivision;
     }
 
     /// <summary>

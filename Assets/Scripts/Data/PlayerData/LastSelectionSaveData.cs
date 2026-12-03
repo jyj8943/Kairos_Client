@@ -8,6 +8,7 @@ using System;
 /// - official: 마지막으로 플레이한 공식 곡·난이도 (일반 플레이로 인게임에 들어갈 때). 타이틀 "플레이"가 이 칸으로 들어간다.
 /// - custom: 마지막으로 플레이하거나 에디터로 연 나만의 채보 (일반 플레이 · E 편집 · 새 채보 생성 · 에디터에서 새 채보를 처음 저장할 때).
 ///   chartId가 비어 있고 songId만 있으면 "그 곡의 + 새 채보 생성 줄" (새 채보를 저장하지 않고 나감). 타이틀 "에디터"가 이 칸으로 들어간다.
+/// - 에디터 그리드 높이 · 박자 스냅(하나, 12/3): 에디터에서 바꿀 때 이 값(메모리)만 바꾸고, 파일은 에디터를 떠날 때 · 게임을 닫을 때 한 번 쓴다.
 /// - 테스트 플레이·자동 플레이는 저장하지 않는다. 한 칸을 바꿀 때 다른 칸은 건드리지 않는다.
 /// 예전 형식(songId · chartId · chartType 한 벌)은 PlayerDataStore가 읽을 때 chartType에 맞는 칸으로 옮긴다 (LegacyLastSelectionSaveData).
 /// 불러온 뒤 PlayerDataRules.Sanitize로 정리한다.
@@ -36,6 +37,18 @@ public class LastSelectionSaveData
     /// </summary>
     public bool editorShowTestResult = GameConstants.Editor.ShowTestResultDefaultOn;
 
+    /// <summary>
+    /// 마지막 에디터 그리드 높이 배율 (0.5 ~ 4.0, 0.25 단위, Ctrl + 휠). 채보마다가 아니라 에디터 전체에 한 값이다.
+    /// 예전 JSON(이 필드 없음)은 기본값 1.0이 남는다. 범위 · 단위에 맞지 않으면 Sanitize가 고친다.
+    /// </summary>
+    public float editorGridHeight = GameConstants.Editor.DefaultGridHeight;
+
+    /// <summary>
+    /// 마지막 에디터 박자 스냅 n (1/n, GameConstants.Editor.SnapOptions 중 하나). 채보마다가 아니라 에디터 전체에 한 값이다.
+    /// 예전 JSON(이 필드 없음)은 기본값 4가 남는다. 목록에 없는 값은 Sanitize가 기본값으로 바꾼다.
+    /// </summary>
+    public int editorSnapDivision = GameConstants.Editor.DefaultSnapDivision;
+
     /// <summary>공식 채보 탭의 마지막 선택</summary>
     public TabSelectionSaveData official = new TabSelectionSaveData();
 
@@ -58,6 +71,8 @@ public class LastSelectionSaveData
             backgroundBrightness = backgroundBrightness,
             editorTestPlayMultiplier = editorTestPlayMultiplier,
             editorShowTestResult = editorShowTestResult,
+            editorGridHeight = editorGridHeight,
+            editorSnapDivision = editorSnapDivision,
             official = Get(ChartType.Official).Clone(),
             custom = Get(ChartType.Custom).Clone()
         };
@@ -71,6 +86,8 @@ public class LastSelectionSaveData
         backgroundBrightness = other.backgroundBrightness;
         editorTestPlayMultiplier = other.editorTestPlayMultiplier;
         editorShowTestResult = other.editorShowTestResult;
+        editorGridHeight = other.editorGridHeight;
+        editorSnapDivision = other.editorSnapDivision;
         official = other.Get(ChartType.Official).Clone();
         custom = other.Get(ChartType.Custom).Clone();
     }

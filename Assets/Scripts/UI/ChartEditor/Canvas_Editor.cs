@@ -240,6 +240,9 @@ public class Canvas_Editor : UIBase
     /// <summary>에디터 키음 켜기·끄기</summary>
     public event Action<bool> KeySoundChanged;
 
+    /// <summary>그리드 높이(Ctrl + 휠) · 박자 스냅(드롭다운)을 바꿨을 때. EditorScene이 마지막 값으로 기억한다 (PlayerData, 파일은 나갈 때 한 번)</summary>
+    public event Action GridSettingsChanged;
+
     /// <summary>에디터 키음 토글이 켜져 있으면 true</summary>
     public bool IsKeySoundOn => keySoundToggle != null && keySoundToggle.isOn;
 
@@ -1023,6 +1026,7 @@ public class Canvas_Editor : UIBase
 
         grid.SetSnap(snaps[index].Division);
         RefreshGridHeightText();
+        GridSettingsChanged?.Invoke();
     }
 
     /// <summary>
@@ -1040,8 +1044,7 @@ public class Canvas_Editor : UIBase
 
         if (zoomModifierAction.action.IsPressed())
         {
-            grid.SetGridHeight(grid.GridHeightScale + direction * GameConstants.Editor.GridHeightStep);
-            RefreshGridHeightText();
+            StepGridHeight(direction);
         }
         else
         {
@@ -1050,6 +1053,16 @@ public class Canvas_Editor : UIBase
             grid.SetCurrentBeat(BeatGridMath.StepBeat(grid.CurrentBeat, grid.SnapDivision, direction));
             RefreshTimeline();
         }
+    }
+
+    /// <summary>
+    /// 그리드 높이를 한 칸(GridHeightStep) 올리거나 내린다 (Ctrl + 휠). 글자 · 안내를 맞추고 마지막 값으로 기억하게 알린다.
+    /// </summary>
+    private void StepGridHeight(int direction)
+    {
+        grid.SetGridHeight(grid.GridHeightScale + direction * GameConstants.Editor.GridHeightStep);
+        RefreshGridHeightText();
+        GridSettingsChanged?.Invoke();
     }
 
     private bool IsPointerOverGrid()
