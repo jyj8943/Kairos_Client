@@ -71,11 +71,17 @@ public class UIRingGraphic : MaskableGraphic
         outerFeather = outer + FeatherPx;
     }
 
+#if UNITY_EDITOR
+    /// <summary>
+    /// 컴포넌트를 붙이거나 Reset할 때 raycastTarget을 끈다.
+    /// Graphic.Reset()은 에디터 전용이라 플레이어 빌드에서는 override할 메서드가 없다 (CS0115) → UNITY_EDITOR 안에만 둔다.
+    /// </summary>
     protected override void Reset()
     {
         base.Reset();
         raycastTarget = false;
     }
+#endif
 
     protected override void OnPopulateMesh(VertexHelper vh)
     {
