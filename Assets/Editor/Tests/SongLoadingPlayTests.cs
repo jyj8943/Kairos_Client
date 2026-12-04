@@ -271,6 +271,7 @@ public class SongLoadingPlayTests
         Assert.IsTrue(overlay.IsPrewarmed, "미리 그려 두기 끝");
 
         InGameEntryData entry = InGameLauncher.CreateNormalEntry(Song, TestCharts.OfficialChartId, ChartType.Official, 5.5f);
+        yield return BlurLossSteps(overlay, entry);
         overlay.Open(entry);
         float until = Time.realtimeSinceStartup + GameConstants.SongLoading.OpenSeconds + 0.1f;
         while (Time.realtimeSinceStartup < until) yield return null;
@@ -324,6 +325,72 @@ public class SongLoadingPlayTests
         Assert.IsFalse(overlay.IsShown);
         Assert.IsFalse(overlay.GetComponent<Canvas>().enabled, "닫으면 Canvas 끔");
         Debug.Log(sb.ToString());
+    }
+
+    /// <summary>
+    /// 곡 배경 블러 결과 손실 (빌드에서 프리웜 뒤 전체 화면 전환 · 해상도 변경): 프리웜 결과 해제 → Open이 다시 처리,
+    /// 화면 변화 흉내 → 같은 곡 Open이 다시 처리, 같은 상태 Open 여러 번 → Open마다 한 번(손실 다시 처리 횟수는 그대로).
+    /// </summary>
+    private static IEnumerator BlurLossSteps(Canvas_SongLoading overlay, InGameEntryData entry)
+    {
+        UIBlurBackground art = overlay.SongArt;
+        StringBuilder sb = new StringBuilder("[SongLoadingPlayTest] L3 곡 배경 블러 손실\n  단계 | 판단 | 처리 횟수 | 손실 다시 처리 | RT IsCreated | ms\n");
+        SongData song = GameManager.Songs.Find(Song);
+        try
+        {
+            const string A = "[L3 블러 · 프리웜 결과 손실] ";
+            Assert.IsNotNull(art.FrontResult, A + "프리웜이 첫 곡 배경을 처리해 둠");
+            // 곡 목록 첫 곡이 테스트 곡이 아니게 바뀌었으면 테스트 곡으로 미리 그려 둔 상태를 만든다
+            if (art.Source != song.Background.texture) overlay.SetContent(entry);
+            int count = art.ProcessCount;
+            int lost = art.ReprocessCount;
+            art.FrontResult.Release();
+            overlay.Open(entry);
+            AddRow(sb, "프리웜 결과 Release → Open", art);
+            Assert.AreEqual(count + 1, art.ProcessCount, A + "Open에서 한 번 다시 처리");
+            Assert.AreEqual(lost + 1, art.ReprocessCount, A + "손실로 다시 처리");
+            Assert.AreEqual(UIBlurBackground.ReprocessReason.TextureLost, art.LastReprocessReason, A + "까닭");
+            Assert.IsTrue(art.FrontResult.IsCreated(), A + "RT 다시 만듦");
+            Assert.Less(art.LastProcessMilliseconds, 5.0, A + "처리 시간 (첫 Open 렉 없음)");
+
+            const string B = "[L3 블러 · 화면 변화] ";
+            UIBlurBackground.ScreenState now = UIBlurBackground.CurrentScreen;
+            UIBlurBackground.ScreenOverride = new UIBlurBackground.ScreenState(now.Width, now.Height,
+                now.Mode == FullScreenMode.ExclusiveFullScreen ? FullScreenMode.Windowed : FullScreenMode.ExclusiveFullScreen);
+            count = art.ProcessCount;
+            overlay.Open(entry);
+            AddRow(sb, "창 모드 바뀜 → 같은 곡 Open", art);
+            Assert.AreEqual(count + 1, art.ProcessCount, B + "한 번 다시 처리");
+            Assert.AreEqual(lost + 2, art.ReprocessCount, B + "화면 변화로 다시 처리");
+            Assert.AreEqual(UIBlurBackground.ReprocessReason.ScreenChanged, art.LastReprocessReason, B + "까닭");
+
+            const string C = "[L3 블러 · 같은 상태 Open] ";
+            for (int i = 0; i < 3; i++)
+            {
+                count = art.ProcessCount;
+                overlay.Open(entry);
+                AddRow(sb, $"같은 상태 Open {i + 1}", art);
+                Assert.AreEqual(count + 1, art.ProcessCount, C + "Open마다 한 번만 (곡 로딩은 항상 다시 처리)");
+                Assert.AreEqual(UIBlurBackground.ReprocessReason.None, art.PendingReprocessReason, C + "처리 뒤 판단 None");
+            }
+            Assert.AreEqual(lost + 2, art.ReprocessCount, C + "손실 다시 처리는 늘지 않음");
+            count = art.ProcessCount;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(count, art.ProcessCount, C + "보이는 중에도 매 프레임 처리하지 않음");
+        }
+        finally
+        {
+            UIBlurBackground.ScreenOverride = null;
+        }
+        // 흉내 낸 화면을 풀면 다음 Open(본 단계)이 다시 처리한다
+        yield return overlay.CloseRoutine();
+        Debug.Log(sb.ToString());
+    }
+
+    private static void AddRow(StringBuilder sb, string step, UIBlurBackground art)
+    {
+        sb.AppendLine($"  {step} | {art.LastReprocessReason} | {art.ProcessCount} | {art.ReprocessCount} | {art.FrontResult.IsCreated()} | {art.LastProcessMilliseconds:0.00}");
     }
 
     private static bool IsRadialTopClockwise(Canvas_SongLoading overlay)

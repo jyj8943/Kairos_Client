@@ -17,11 +17,83 @@ using Debug = UnityEngine.Debug;
 /// - 화면 캡처처럼 같은 RenderTexture에 새 내용이 들어오는 입력은 ProcessNow로 매번 다시 처리한다 (위아래 뒤집기 선택, 페이드 없음).
 /// - keepResultAcrossScenes를 켜면(인게임) 처리 결과 한 장을 씬을 넘어 남겨 두고, 다음 씬에서 같은 입력·같은 색 보정이면 다시 처리하지 않고 그대로 쓴다
 ///   (인게임 재시작은 씬을 다시 불러오지만 같은 곡이라 블러를 다시 하지 않는다). 다른 입력이 오면 남겨 둔 결과를 해제하고 새로 처리한다.
+/// - 결과 RenderTexture는 전체 화면 전환 · 해상도 변경 때 내용이 날아갈 수 있다 (빌드). 결과가 만들어져 있지 않거나(IsCreated false)
+///   처리한 때와 화면 크기 · fullScreenMode가 다르면(GetReprocessReason) 같은 입력이어도 다음 SetSource에서 다시 처리하고,
+///   보이는 중이면 LateUpdate에서 그 프레임에 한 번 다시 처리한다 (처리하면 기록이 지금 화면으로 바뀌어 반복하지 않는다).
+///   화면 캡처(ProcessNow) 결과는 입력도 같이 날아갔을 수 있어 다시 처리하지 않고 숨긴다.
 /// </summary>
 [RequireComponent(typeof(RawImage))]
 public class UIBlurBackground : MonoBehaviour
 {
     private const string LogPrefix = "[UIBlurBackground]";
+
+    /// <summary>화면 크기 · 창 모드 (처리한 때와 지금을 비교한다)</summary>
+    public struct ScreenState
+    {
+        public int Width;
+        public int Height;
+        public FullScreenMode Mode;
+
+        public ScreenState(int width, int height, FullScreenMode mode)
+        {
+            Width = width;
+            Height = height;
+            Mode = mode;
+        }
+
+        public bool Equals(ScreenState other) => Width == other.Width && Height == other.Height && Mode == other.Mode;
+
+        public override string ToString() => $"{Width}×{Height} {Mode}";
+    }
+
+    /// <summary>다시 처리해야 하는 까닭</summary>
+    public enum ReprocessReason
+    {
+        /// <summary>다시 처리하지 않아도 된다 (결과가 없거나 그대로 쓸 수 있다)</summary>
+        None,
+        /// <summary>결과 RenderTexture가 만들어져 있지 않다 (해제 · 장치 손실)</summary>
+        TextureLost,
+        /// <summary>처리한 뒤 화면 크기 · 창 모드가 바뀌었다 (IsCreated가 true여도 내용이 날아갔을 수 있다)</summary>
+        ScreenChanged
+    }
+
+    /// <summary>
+    /// 다시 처리할지 정한다 (순수 함수). 결과가 없으면 None, 결과가 만들어져 있지 않으면 TextureLost,
+    /// 처리한 때와 화면 크기 · 창 모드가 다르면 ScreenChanged.
+    /// </summary>
+    /// <param name="hasResult">보여 줄 결과가 있다 (한 번이라도 처리했다)</param>
+    /// <param name="resultCreated">결과 RenderTexture.IsCreated()</param>
+    /// <param name="processedScreen">처리한 때의 화면</param>
+    /// <param name="currentScreen">지금 화면</param>
+    public static ReprocessReason GetReprocessReason(bool hasResult, bool resultCreated, ScreenState processedScreen, ScreenState currentScreen)
+    {
+        if (!hasResult) return ReprocessReason.None;
+        if (!resultCreated) return ReprocessReason.TextureLost;
+        if (!processedScreen.Equals(currentScreen)) return ReprocessReason.ScreenChanged;
+        return ReprocessReason.None;
+    }
+
+    /// <summary>테스트용: 지금 화면 값을 덮어쓴다 (null이면 Screen 값). 에디터는 Screen.SetResolution이 적용되지 않아 화면 변화를 흉내 낼 때 쓴다</summary>
+    public static ScreenState? ScreenOverride { get; set; }
+
+    /// <summary>지금 화면 크기 · 창 모드</summary>
+    public static ScreenState CurrentScreen => ScreenOverride ?? new ScreenState(Screen.width, Screen.height, Screen.fullScreenMode);
+
+    /// <summary>화면 변화 로그용: 마지막으로 본 화면 · 프레임 (모든 인스턴스가 같이 쓴다, 한 프레임에 한 번만 본다)</summary>
+    private static ScreenState watchedScreen;
+    private static bool hasWatchedScreen;
+    private static int watchedFrame = -1;
+    private static int screenChangeLogCount;
+    /// <summary>화면 변화 로그를 남길 최대 횟수 (부팅 순서 확인용, 로그가 넘치지 않게)</summary>
+    private const int MaxScreenChangeLogs = 8;
+
+    /// <summary>
+    /// 부팅 순서 확인용 한 줄 로그 ([UIBlurBackground] 접두어, 프레임 · 실제 시각 · 지금 화면 포함). 설정 적용 코드 등 다른 곳에서도 부른다.
+    /// </summary>
+    public static void LogTimeline(string what, Object context = null)
+    {
+        Debug.Log($"{LogPrefix} {what} (프레임 {Time.frameCount}, {Time.realtimeSinceStartup:0.000}s, 화면 {CurrentScreen})", context);
+    }
 
     /// <summary>블러 기준 해상도 (1920×1080). 결과 크기 = 이 값 ÷ BlurDownsample</summary>
     private const int ReferenceWidth = 1920;
@@ -58,6 +130,8 @@ public class UIBlurBackground : MonoBehaviour
     private static RenderTexture keptResult;
     private static Texture keptSource;
     private static Vector2 keptGrade;
+    private static ScreenState keptScreen;
+    private static int keptFrame = -1;
 
     private RawImage frontImage;
 
@@ -75,8 +149,14 @@ public class UIBlurBackground : MonoBehaviour
     /// <summary>다음 처리에서 입력을 위아래로 뒤집는다 (화면 캡처가 뒤집혀 오는 그래픽 API용)</summary>
     private bool flipSourceY;
     private readonly RenderTexture[] results = new RenderTexture[2];
+    /// <summary>결과마다 처리한 때의 화면 · 프레임</summary>
+    private readonly ScreenState[] resultScreens = new ScreenState[2];
+    private readonly int[] resultFrames = { -1, -1 };
     private RenderTexture temp;
     private int frontIndex = -1;
+
+    /// <summary>지금 앞 결과가 화면 캡처(ProcessNow)면 true (입력도 날아갔을 수 있어 다시 처리하지 않는다)</summary>
+    private bool frontFromCapture;
 
     private Texture source;
     private float fadeElapsed;
@@ -93,6 +173,43 @@ public class UIBlurBackground : MonoBehaviour
 
     /// <summary>마지막 처리에 걸린 CPU 시간 (ms, GPU 명령을 넣는 데 걸린 시간)</summary>
     public double LastProcessMilliseconds { get; private set; }
+
+    /// <summary>결과가 날아가 같은 입력을 다시 처리한 횟수 (확인용)</summary>
+    public int ReprocessCount { get; private set; }
+
+    /// <summary>마지막으로 다시 처리한 까닭 (확인용)</summary>
+    public ReprocessReason LastReprocessReason { get; private set; }
+
+    /// <summary>앞에 보이는 결과 RenderTexture (없으면 null, 확인용 · 테스트에서 내용 손실을 흉내 낼 때 쓴다)</summary>
+    public RenderTexture FrontResult => keepResultAcrossScenes ? (frontIndex >= 0 ? keptResult : null) : (frontIndex >= 0 ? results[frontIndex] : null);
+
+    /// <summary>앞 결과를 처리한 프레임 (없으면 −1, 확인용)</summary>
+    public int FrontProcessFrame => frontIndex < 0 ? -1 : keepResultAcrossScenes ? keptFrame : resultFrames[frontIndex];
+
+    /// <summary>앞 결과를 처리한 때의 화면 (확인용)</summary>
+    public ScreenState FrontProcessScreen => frontIndex < 0 ? default : keepResultAcrossScenes ? keptScreen : resultScreens[frontIndex];
+
+    /// <summary>지금 앞 결과를 다시 처리해야 하는 까닭 (입력이 없으면 None)</summary>
+    public ReprocessReason PendingReprocessReason
+    {
+        get
+        {
+            RenderTexture front = FrontResult;
+            bool hasResult = source != null && frontIndex >= 0;
+            return GetReprocessReason(hasResult, front != null && front.IsCreated(), FrontProcessScreen, CurrentScreen);
+        }
+    }
+
+    /// <summary>로그용 상태 한 줄: 결과 RT IsCreated · 처리 프레임 · 처리 때 화면 → 지금 화면</summary>
+    public string DescribeState()
+    {
+        RenderTexture front = FrontResult;
+        if (source == null || front == null) return "결과 없음";
+        ScreenState now = CurrentScreen;
+        ScreenState then = FrontProcessScreen;
+        string screen = then.Equals(now) ? $"화면 {now} 그대로" : $"화면 {then} → {now}";
+        return $"RT IsCreated {front.IsCreated()}, 처리 프레임 {FrontProcessFrame}(지금 {Time.frameCount}), {screen}";
+    }
 
     /// <summary>크로스페이드 중이면 true</summary>
     public bool IsFading => isFading;
@@ -173,6 +290,7 @@ public class UIBlurBackground : MonoBehaviour
         Process(texture, 0);
         flipSourceY = false;
         ShowFront(0, 1f);
+        frontFromCapture = true;
         HideBack();
         isFading = false;
     }
@@ -193,13 +311,21 @@ public class UIBlurBackground : MonoBehaviour
     }
 
     /// <summary>
-    /// 배경 입력을 바꾼다. 같은 입력이면 아무것도 하지 않는다 (다시 처리하지 않는다).
+    /// 배경 입력을 바꾼다. 같은 입력이면 다시 처리하지 않는다.
+    /// 단, 같은 입력이어도 결과가 날아갔으면(PendingReprocessReason) 그 자리에 다시 처리해 바로 보인다 (페이드 없음).
     /// </summary>
     /// <param name="instant">true면 페이드 없이 바로 보인다 (화면에 처음 들어올 때)</param>
     public void SetSource(Texture texture, bool instant)
     {
-        if (texture == source && (frontIndex >= 0 || texture == null)) return;
+        if (texture == source && texture == null) return;
+        if (texture == source && frontIndex >= 0 && !frontFromCapture)
+        {
+            ReprocessReason reason = PendingReprocessReason;
+            if (reason != ReprocessReason.None) Reprocess(reason);
+            return;
+        }
         source = texture;
+        frontFromCapture = false;
         RawImage front = GetFrontImage();
 
         if (texture == null)
@@ -245,7 +371,9 @@ public class UIBlurBackground : MonoBehaviour
     private void ShowKept(Texture texture)
     {
         Vector2 grade = new Vector2(saturation, brightness);
-        if (keptResult == null || keptSource != texture || keptGrade != grade || !keptResult.IsCreated())
+        bool sameInput = keptResult != null && keptSource == texture && keptGrade == grade;
+        ReprocessReason reason = sameInput ? GetReprocessReason(true, keptResult.IsCreated(), keptScreen, CurrentScreen) : ReprocessReason.None;
+        if (!sameInput || reason != ReprocessReason.None)
         {
             Process(texture, 0);
             Release(ref keptResult);
@@ -253,6 +381,14 @@ public class UIBlurBackground : MonoBehaviour
             results[0] = null;
             keptSource = texture;
             keptGrade = grade;
+            keptScreen = resultScreens[0];
+            keptFrame = resultFrames[0];
+            if (reason != ReprocessReason.None)
+            {
+                ReprocessCount++;
+                LastReprocessReason = reason;
+                Debug.Log($"{LogPrefix} {name}: 씬을 넘어 남겨 둔 결과가 날아가 다시 처리 ({reason}, {LastProcessMilliseconds:0.00}ms)", this);
+            }
         }
         else
         {
@@ -274,9 +410,116 @@ public class UIBlurBackground : MonoBehaviour
     /// <summary>씬을 넘어 남겨 둔 결과의 입력 (확인용)</summary>
     public static Texture KeptSource => keptSource;
 
+    /// <summary>
+    /// 결과가 날아갔으면 지금 입력을 같은 자리에 다시 처리해 바로 보인다 (페이드 없음). 화면 캡처 결과는 다시 처리하지 않는다.
+    /// </summary>
+    /// <returns>다시 처리했으면 true</returns>
+    public bool ReprocessIfNeeded()
+    {
+        if (frontFromCapture) return false;
+        ReprocessReason reason = PendingReprocessReason;
+        if (reason == ReprocessReason.None) return false;
+        Reprocess(reason);
+        return true;
+    }
+
+    /// <summary>
+    /// 날아갔는지와 상관없이 지금 입력을 같은 자리에 다시 처리해 바로 보인다 (곡 로딩 Open처럼 처리 비용이 작고 꼭 맞아야 하는 곳).
+    /// 입력이 없거나 화면 캡처 결과면 아무것도 하지 않는다.
+    /// </summary>
+    public void ProcessAgain()
+    {
+        if (source == null || frontIndex < 0 || frontFromCapture) return;
+        if (keepResultAcrossScenes)
+        {
+            ShowKept(source);
+            return;
+        }
+        Process(source, frontIndex);
+        ShowFront(frontIndex, 1f);
+        HideBack();
+        isFading = false;
+    }
+
+    /// <summary>같은 입력을 같은 자리에 다시 처리한다 (까닭을 남기고 한 줄 로그)</summary>
+    private void Reprocess(ReprocessReason reason)
+    {
+        if (source == null || frontIndex < 0) return;
+        string before = DescribeState();
+        if (keepResultAcrossScenes)
+        {
+            ShowKept(source);
+            return;
+        }
+        Process(source, frontIndex);
+        ShowFront(frontIndex, 1f);
+        HideBack();
+        isFading = false;
+        ReprocessCount++;
+        LastReprocessReason = reason;
+        Debug.Log($"{LogPrefix} {name}: 결과가 날아가 다시 처리 ({reason}, {before}, {LastProcessMilliseconds:0.00}ms)", this);
+    }
+
+    /// <summary>플레이 시작 때 화면 변화 로그 상태를 지운다 (도메인 리로드를 끈 에디터 대비)</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        hasWatchedScreen = false;
+        watchedFrame = -1;
+        screenChangeLogCount = 0;
+    }
+
+    /// <summary>화면 크기 · 창 모드가 바뀌면 한 줄 로그 (모든 인스턴스 중 한 프레임에 한 번, 최대 MaxScreenChangeLogs줄)</summary>
+    private static void WatchScreen()
+    {
+        if (watchedFrame == Time.frameCount) return;
+        watchedFrame = Time.frameCount;
+        ScreenState now = CurrentScreen;
+        if (!hasWatchedScreen)
+        {
+            hasWatchedScreen = true;
+            watchedScreen = now;
+            LogTimeline("화면 보기 시작");
+            return;
+        }
+        if (now.Equals(watchedScreen)) return;
+        if (screenChangeLogCount < MaxScreenChangeLogs)
+        {
+            screenChangeLogCount++;
+            LogTimeline($"화면 바뀜 {watchedScreen} → {now}");
+        }
+        watchedScreen = now;
+    }
+
+    /// <summary>앞 결과가 화면에 보이는 중이면 true (RawImage 켜짐 · 알파 > 0 · 오브젝트와 루트 Canvas 켜짐)</summary>
+    private bool IsVisible()
+    {
+        RawImage front = GetFrontImage();
+        if (!front.isActiveAndEnabled || front.color.a <= 0f) return false;
+        Canvas canvas = front.canvas;
+        return canvas != null && canvas.isActiveAndEnabled && canvas.rootCanvas.isActiveAndEnabled;
+    }
+
+    /// <summary>보이는 결과가 날아갔으면 그 프레임에 한 번 다시 처리한다 (화면 캡처 결과는 숨긴다)</summary>
+    private void CheckVisibleResult()
+    {
+        if (source == null || frontIndex < 0) return;
+        ReprocessReason reason = PendingReprocessReason;
+        if (reason == ReprocessReason.None || !IsVisible()) return;
+        if (frontFromCapture)
+        {
+            Debug.Log($"{LogPrefix} {name}: 화면 캡처 결과가 날아가 숨김 ({reason}, {DescribeState()})", this);
+            HideResult();
+            return;
+        }
+        Reprocess(reason);
+    }
+
     private void LateUpdate()
     {
+        WatchScreen();
         if (updateEveryFrame && source != null && frontIndex >= 0) Process(source, frontIndex);
+        else CheckVisibleResult();
         if (!isFading) return;
 
         float duration = Mathf.Max(0.0001f, GameConstants.SongSelect.BackgroundFadeSeconds);
@@ -336,6 +579,9 @@ public class UIBlurBackground : MonoBehaviour
 
         watch.Stop();
         LastProcessMilliseconds = watch.Elapsed.TotalMilliseconds;
+        resultScreens[index] = CurrentScreen;
+        resultFrames[index] = Time.frameCount;
+        if (ProcessCount == 0) LogTimeline($"{name} 첫 처리 ({LastProcessMilliseconds:0.00}ms)", this);
         ProcessCount++;
     }
 
@@ -375,15 +621,17 @@ public class UIBlurBackground : MonoBehaviour
         scale.y = -scale.y;
     }
 
-    /// <summary>결과 2장 + 중간 1장을 처음 한 번만 만든다</summary>
+    /// <summary>결과 2장 + 중간 1장을 처음 한 번만 만든다. 해제 · 장치 손실로 만들어져 있지 않으면(IsCreated false) 다시 만든다</summary>
     private void EnsureTextures()
     {
         Vector2Int size = ResultSize;
         for (int i = 0; i < results.Length; i++)
         {
             if (results[i] == null) results[i] = Create($"BlurResult{i}", size);
+            else if (!results[i].IsCreated()) results[i].Create();
         }
         if (temp == null) temp = Create("BlurTemp", size);
+        else if (!temp.IsCreated()) temp.Create();
     }
 
     private RenderTexture Create(string label, Vector2Int size)

@@ -120,6 +120,24 @@ public class SongSelectOfficialPlayTests
         Assert.AreEqual(1f, blur.FrontImage.color.a, 1e-4f, S + "처음은 페이드 없이 바로");
         Assert.IsFalse(blur.IsFading, S + "페이드 중 아님");
 
+        // 결과 손실 흉내 (빌드의 전체 화면 전환 · 해상도 변경): 보이는 중이면 그 프레임에 한 번만 다시 처리
+        const string L = "[1 진입 · 블러 손실] ";
+        int processed = blur.ProcessCount;
+        int reprocessed = blur.ReprocessCount;
+        blur.FrontResult.Release();
+        yield return null;
+        yield return null;
+        Assert.AreEqual(processed + 1, blur.ProcessCount, L + "보이는 결과가 날아가면 한 번 다시 처리");
+        Assert.AreEqual(reprocessed + 1, blur.ReprocessCount, L + "다시 처리 횟수");
+        Assert.AreEqual(UIBlurBackground.ReprocessReason.TextureLost, blur.LastReprocessReason, L + "까닭");
+        Assert.IsTrue(blur.FrontResult.IsCreated(), L + "RT 다시 만듦");
+        Assert.AreSame(blur.FrontResult, blur.FrontImage.texture, L + "앞 RawImage에 다시 처리한 결과");
+        for (int i = 0; i < 5; i++) yield return null;
+        Assert.AreEqual(processed + 1, blur.ProcessCount, L + "다시 처리는 한 번만 (매 프레임 반복 안 함)");
+        songSelect.GetComponentInChildren<MenuBackground>(true).SetIllustration(song.Background, true);
+        Assert.AreEqual(processed + 1, blur.ProcessCount, L + "같은 상태로 다시 열면 처리 안 함");
+        Debug.Log($"{L}다시 처리 {blur.LastProcessMilliseconds:0.00}ms");
+
         // 라벤더 톤 (UITheme): 블러 색 보정, 덮는 색 그라데이션, 고른 목록 항목 = 난이도 색, 고른 탭·시작 버튼 = 포인트색
         UITheme theme = UITheme.Current;
         Assert.AreEqual(new Vector2(theme.illustrationSaturation, theme.illustrationBrightness), blur.ColorGrade, S + "채도·밝기 = UITheme");

@@ -98,6 +98,8 @@ public class PlayerDataManager : MonoSingleton<PlayerDataManager>, IGameModule
         {
             FullScreenMode mode = PlayerDataRules.ParseWindowMode(s.windowMode);
             Screen.SetResolution(s.resolutionWidth, s.resolutionHeight, mode);
+            // 흐린 배경 결과 손실 확인용 (부팅 순서: 이 요청 → 곡 로딩 프리웜 첫 처리 → 실제 화면 바뀜)
+            UIBlurBackground.LogTimeline($"저장된 화면 적용 요청 {s.resolutionWidth}×{s.resolutionHeight} {mode}", this);
         }
     }
 

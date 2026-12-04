@@ -280,7 +280,7 @@ public class Canvas_SongLoading : UIBase, ILoadingOverlay
     public void Open(InGameEntryData entry)
     {
         CacheComponents();
-        SetContent(entry);
+        RefreshSongArtAndLog(entry);
         // 숨겨져 있을 때도 돌고 있으므로 열 때마다 처음 상태부터
         if (titleMarquee != null) titleMarquee.Restart();
         if (chartMarquee != null) chartMarquee.Restart();
@@ -297,6 +297,31 @@ public class Canvas_SongLoading : UIBase, ILoadingOverlay
         Apply(SongLoadingClockTimeline.EvaluateOpen(0f));
         if (runRoutine != null) StopCoroutine(runRoutine);
         runRoutine = StartCoroutine(RunRoutine());
+    }
+
+    /// <summary>
+    /// 진입 데이터로 그리고, 곡 배경 블러를 이번 Open에 맞게 다시 처리한다 (한 Open에 [UIBlurBackground] 로그 한 줄).
+    /// 프리웜 뒤 전체 화면 전환 · 해상도 변경으로 결과 RenderTexture 내용이 날아갈 수 있어,
+    /// 곡이 그대로여도 Open마다 한 번 다시 처리한다 (처리 비용은 블릿 몇 번이라 작다, LastProcessMilliseconds로 로그).
+    /// </summary>
+    private void RefreshSongArtAndLog(InGameEntryData entry)
+    {
+        if (songArt == null)
+        {
+            SetContent(entry);
+            return;
+        }
+        string before = songArt.DescribeState();
+        UIBlurBackground.ReprocessReason reason = songArt.PendingReprocessReason;
+        Texture previous = songArt.Source;
+        int count = songArt.ProcessCount;
+        SetContent(entry);
+        // 곡이 바뀌었거나 날아가 SetSource가 이미 처리했으면 다시 하지 않는다
+        if (songArt.ProcessCount == count) songArt.ProcessAgain();
+        bool processed = songArt.ProcessCount != count;
+        string what = songArt.Source == null ? "곡 배경 없음" : songArt.Source != previous ? "새 곡 처리" : processed ? "같은 곡 다시 처리" : "처리 안 함";
+        Debug.Log($"[UIBlurBackground] 곡 로딩 Open: {entry?.songId}, 열기 전 {before}, 판단 {reason}, {what}" +
+                  (processed ? $" {songArt.LastProcessMilliseconds:0.00}ms" : string.Empty) + $", 처리 횟수 {songArt.ProcessCount}", this);
     }
 
     /// <summary>로딩 진행을 알린다 (0 ~ 1, SongLoadingClockTimeline.LoadProgress). 작아지지 않는다</summary>

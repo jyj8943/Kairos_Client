@@ -120,11 +120,26 @@ public class MenuBackground : MonoBehaviour
         overlayImage.raycastTarget = false;
     }
 
-    /// <summary>곡 일러스트를 바꾼다 (같은 그림이면 다시 처리하지 않는다)</summary>
+    /// <summary>
+    /// 곡 일러스트를 바꾼다 (같은 그림이면 다시 처리하지 않는다. 단 결과가 날아갔으면 UIBlurBackground가 다시 처리한다).
+    /// instant(화면에 처음 들어올 때)면 [UIBlurBackground] 로그를 한 줄 남긴다.
+    /// </summary>
     /// <param name="instant">true면 페이드 없이 바로 (화면에 처음 들어올 때)</param>
     public void SetIllustration(Sprite sprite, bool instant)
     {
-        if (blur != null) blur.SetSource(sprite, instant);
+        if (blur == null) return;
+        if (!instant)
+        {
+            blur.SetSource(sprite, false);
+            return;
+        }
+        string before = blur.DescribeState();
+        UIBlurBackground.ReprocessReason reason = blur.PendingReprocessReason;
+        int count = blur.ProcessCount;
+        blur.SetSource(sprite, true);
+        bool processed = blur.ProcessCount != count;
+        Debug.Log($"[UIBlurBackground] 메뉴 배경 열기 ({name}): {(sprite != null ? sprite.name : "그림 없음")}, 열기 전 {before}, 판단 {reason}, " +
+                  (processed ? $"처리 {blur.LastProcessMilliseconds:0.00}ms" : "처리 안 함") + $", 처리 횟수 {blur.ProcessCount}", this);
     }
 
     private void OnDestroy()
