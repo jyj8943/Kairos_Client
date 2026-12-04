@@ -999,8 +999,9 @@ public static class GameConstants
         public const string ConfirmDecide = "결정";
         public const string ConfirmCancel = "취소";
 
-        /// <summary>설정 창 키 안내 (↑↓ 항목 · ←→ 값 조절 · Tab 탭 전환 · ESC 닫기 (자동 저장))</summary>
+        /// <summary>설정 창 키 안내 (↑↓ 항목 · Enter 선택 · ←→ 값 조절 · Tab 탭 전환 · ESC 닫기 (자동 저장)). Enter는 해상도 · 창 모드 목록 열기, 크레딧 보기 같은 버튼 누르기</summary>
         public const string SettingsItem = "항목";
+        public const string SettingsSubmit = "선택";
         public const string SettingsValue = "값 조절";
         public const string SettingsTab = "탭 전환";
         public const string SettingsClose = "닫기 (자동 저장)";
@@ -1071,7 +1072,7 @@ public static class GameConstants
         /// 아래 키 안내 줄 전체 문구 (KeyGuideBar 항목을 " · "로 이은 것과 같다: 키 모양 + 짧은 이름 KeyGuide.SettingsItem 등).
         /// Tab 키 이름은 입력 에셋 바인딩(Settings/NextTab)에서 읽는다.
         /// </summary>
-        public const string HintText = "↑↓ 항목 · ←→ 값 조절 · Tab 탭 전환 · ESC 닫기 (자동 저장)";
+        public const string HintText = "↑↓ 항목 · Enter 선택 · ←→ 값 조절 · Tab 탭 전환 · ESC 닫기 (자동 저장)";
 
         /// <summary>음량 범위 (정수)와 처음 값</summary>
         public const int MinVolume = 0;

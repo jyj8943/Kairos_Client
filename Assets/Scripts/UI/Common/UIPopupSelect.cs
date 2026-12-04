@@ -19,7 +19,7 @@ public enum PopupSelectMode
 /// - Ring: 버튼 바깥의 두 링(Img_FocusRing 포인트색 · 그 안 Img_FocusRingInner 흰색)을 선택될 때만 켠다. 버튼 바탕색은 건드리지 않는다 (UIThemePaint.PopupButton이 칠한다).
 /// - Row: 바탕(보통 버튼 자신의 Image)을 기본 버튼 톤(흰색 75%) ↔ 선택 바탕으로 칠하고, 왼쪽 막대(Img_SelectBar)를 선택될 때만 켠다.
 ///   글자: 한글 기본 글자 · 영문 흐린 글자, 선택되면 영문은 포인트색. 위험 항목(SetDanger)은 선택될 때 막대·한글·영문이 빨강, 바탕 빨강 16%.
-/// - 색은 모두 UITheme에서 읽는다. 처음 상태는 화면 Init에서 Sync()로 맞춘다.
+/// - 색은 모두 UITheme에서 읽는다. 처음 상태는 화면 Init에서 Sync()로 맞추고, 켜질 때(OnEnable)도 다시 맞춘다 (선택된 채로 꺼지면 선택 해제를 못 받아서).
 /// - UISelectHighlight(타이틀 메뉴, 어두운 배경용)와 따로 둔다: 팝업은 밝은 유리 패널 위라 색 규칙이 다르다.
 /// </summary>
 [RequireComponent(typeof(Selectable))]
@@ -134,6 +134,15 @@ public class UIPopupSelect : MonoBehaviour, ISelectHandler, IDeselectHandler
     {
         EventSystem eventSystem = EventSystem.current;
         SetHighlighted(eventSystem != null && eventSystem.currentSelectedGameObject == gameObject);
+    }
+
+    /// <summary>
+    /// 켜질 때 지금 선택에 맞춰 다시 칠한다.
+    /// 선택된 채로 꺼진 오브젝트(예: 설정 창에서 탭을 바꿔 숨긴 항목)에는 EventSystem이 선택 해제를 보내지 않아 표시가 남으므로, 다시 켜질 때 정리한다.
+    /// </summary>
+    private void OnEnable()
+    {
+        Sync();
     }
 
     /// <summary>EventSystem이 이 오브젝트를 선택했다</summary>

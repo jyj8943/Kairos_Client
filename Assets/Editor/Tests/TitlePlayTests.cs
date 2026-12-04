@@ -27,7 +27,7 @@ using static PlayTestUtil;
 /// - 라벤더 톤: 위험이면 확인 버튼 · "!" 원 · 선택 링 빨강, 아니면 하늘색. 처음 선택은 취소. 3줄 문구면 패널이 늘어난다 (옛 PopupTone P1)
 /// <para>Title_Settings_ToneSoundMeasureOffsetCredits (설정 창)</para>
 /// - 탭을 바꿔도 패널 960×540 그대로, 뒤 화면 블러, 키 안내 줄 = HintText (옛 PopupTone P3)
-/// - 효과음: 열기 0 · Tab 1 · 지금 탭 다시 클릭 0 · 다른 탭 클릭 1 · ↓ 항목 1 · 효과음 슬라이더 값 1 (바뀐 음량으로 재생) · ◀ 1 · 0에서 ◀ 0 ·
+/// - 효과음: 열기 0 · Tab 1 · 지금 탭 다시 클릭 0 · 다른 탭 마우스 올림 + 클릭 1 · 누름 + 클릭 1 (선택 소리 하나, 탭 전환 소리 없음) · ↑↓는 탭 안 항목만 돎(끝에서 반대쪽) · 탭 줄 · 닫기 ←→ 0 · ↓ 항목 1 · 효과음 슬라이더 값 1 (바뀐 음량으로 재생) · ◀ 1 · 0에서 ◀ 0 ·
 ///   슬라이더 1초 끌기 = 0.08초 간격 이하로 안 남 · 오프셋 ▶ 1 · 끝값 ▶ 0 · 드롭다운 열기 클릭 1 · 목록 안 ↓ 1 · 같은 값 0 · 다른 값 1 · ESC 닫기 1 (옛 PopupSound S1)
 /// - 오프셋 측정 "준비 중": 꺼짐 · 라벨 · 꺼진 버튼 색 · 넘침 없음 · 올림 · 클릭 · Enter 반응 없음 · ↑↓ · 탭 전환 · 다시 열기에서 선택이 가지 않음
 ///   (옛 MeasureOffsetComingSoon MO1. 기능이 켜져 있으면 이 단계만 건너뜀)
@@ -501,6 +501,18 @@ public class TitlePlayTests
 
         Vector3[] first = new Vector3[4];
         settings.Panel.GetWorldCorners(first);
+
+        // 키 안내 줄(Enter 선택 포함 5개)의 글자 · 키 칩이 패널 안에 들어가고 넘치지 않음
+        foreach (RectTransform rect in settings.KeyGuide.GetComponentsInChildren<RectTransform>())
+        {
+            Vector3[] c = new Vector3[4];
+            rect.GetWorldCorners(c);
+            Assert.IsTrue(c[0].x >= first[0].x - 0.5f && c[2].x <= first[2].x + 0.5f, S + "키 안내 " + rect.name + " 패널 안 (가로)");
+            Assert.IsTrue(c[0].y >= first[0].y - 0.5f && c[2].y <= first[2].y + 0.5f, S + "키 안내 " + rect.name + " 패널 안 (세로)");
+        }
+        foreach (TMP_Text text in settings.KeyGuide.GetComponentsInChildren<TMP_Text>())
+            Assert.IsFalse(text.isTextOverflowing, S + "키 안내 " + text.name + " 글자 넘침 없음 (" + text.text + ")");
+
         for (int i = 0; i < 3; i++)
         {
             settings.ShowNextTab();
@@ -545,16 +557,119 @@ public class TitlePlayTests
             Mark();
             Get<Button>(settings, "soundTabButton").onClick.Invoke(); yield return WaitRealtime(Gap);
             AssertSounds(0, 0, S + "지금 탭 다시 클릭");
-            Get<Button>(settings, "gameTabButton").onClick.Invoke(); yield return WaitRealtime(Gap);
-            AssertSounds(1, 0, S + "다른 탭 클릭");
+            // 다른 탭을 마우스로: 올림(선택 → 이동 1) → 누름 · 클릭(탭 전환, 소리 더 없음) = 한 동작 한 소리
+            Mark();
+            Hover(es, Get<Button>(settings, "gameTabButton").gameObject); yield return WaitRealtime(Gap);
+            MouseClick(es, Get<Button>(settings, "gameTabButton").gameObject); yield return WaitRealtime(Gap);
+            Assert.AreEqual(SettingsTab.Game, settings.CurrentTab, S + "다른 탭 올림 + 클릭 → 게임 탭");
+            AssertSounds(1, 0, S + "다른 탭 올림 + 클릭");
+            // 올리지 않고 바로 누름 · 클릭 (누르는 순간 선택 → 이동 1, 클릭은 소리 없음)
+            Mark();
+            MouseClick(es, Get<Button>(settings, "screenTabButton").gameObject); yield return WaitRealtime(Gap);
+            Assert.AreEqual(SettingsTab.Screen, settings.CurrentTab, S + "누름 + 클릭 → 화면 탭");
+            AssertSounds(1, 0, S + "다른 탭 누름 + 클릭");
             Get<Button>(settings, "soundTabButton").onClick.Invoke(); yield return WaitRealtime(Gap);
 
-            // ↓ 항목 이동 (탭 버튼 → 메인 음량 → 음악 음량)
+            // 키 이동 (12/4): ↑↓는 지금 탭 안 항목만 돈다 (끝에서 반대쪽 끝으로), 탭 버튼 · 닫기로 가지 않음. ←→는 탭 줄 · 닫기에서 아무 일 없음.
+            // 탭 전환은 Tab 키 · 클릭, 열 때 · 탭 전환 뒤 선택은 첫 항목
+            const string LR = "[2 설정 창 키 이동] ";
+            Button soundTab = Get<Button>(settings, "soundTabButton"), gameTab = Get<Button>(settings, "gameTabButton");
+            Button screenTab = Get<Button>(settings, "screenTabButton"), close = Get<Button>(settings, "closeButton");
+            StringBuilder lrLog = new StringBuilder("[TitlePlayTests] 설정 창 키 이동\n| 위치 | 키 | 선택 · 탭 | 소리 이동 · 클릭 |\n|---|---|---|---|\n");
+            void LrRow(string where, string key, Selectable expected, SettingsTab tab, int move, string what)
+            {
+                string selected = es.currentSelectedGameObject != null ? es.currentSelectedGameObject.name : "없음";
+                lrLog.Append($"| {where} | {key} | {selected} · {settings.CurrentTab} | {sound.UiMovePlayCount - move0} · {sound.UiClickPlayCount - click0} |\n");
+                Assert.AreEqual(expected.gameObject, es.currentSelectedGameObject, $"{LR}{what}: 선택");
+                Assert.AreEqual(tab, settings.CurrentTab, $"{LR}{what}: 탭");
+                Assert.AreEqual(move, sound.UiMovePlayCount - move0, $"{LR}{what}: 이동 소리");
+                Assert.AreEqual(0, sound.UiClickPlayCount - click0, $"{LR}{what}: 클릭 소리");
+            }
+            foreach (Button b in new[] { soundTab, gameTab, screenTab, close })
+            {
+                Assert.IsNull(b.navigation.selectOnLeft, $"{LR}{b.name} ← 연결 없음");
+                Assert.IsNull(b.navigation.selectOnRight, $"{LR}{b.name} → 연결 없음");
+            }
+            List<Selectable> soundItems = settings.GetTabItems(SettingsTab.Sound);
+            Selectable firstSound = soundItems[0], lastSound = soundItems[soundItems.Count - 1];
+            Assert.AreEqual(firstSound.gameObject, es.currentSelectedGameObject, LR + "탭 클릭 뒤 선택 = 첫 항목(메인 음량)");
+
+            // ↓를 항목 수의 두 배만큼: 항목만 돌고 탭 버튼 · 닫기는 한 번도 선택되지 않음
+            Mark();
+            for (int i = 0; i < soundItems.Count * 2; i++)
+            {
+                Move(es, MoveDirection.Down); yield return WaitRealtime(Gap);
+                GameObject now = es.currentSelectedGameObject;
+                Assert.AreEqual(soundItems[(i + 1) % soundItems.Count].gameObject, now, $"{LR}↓ {i + 1}번: 다음 항목");
+                foreach (Button b in new[] { soundTab, gameTab, screenTab, close })
+                    Assert.AreNotEqual(b.gameObject, now, $"{LR}↓ {i + 1}번: {b.name}로 가지 않음");
+            }
+            LrRow("사운드 탭 항목", $"↓ ×{soundItems.Count * 2}", firstSound, SettingsTab.Sound, soundItems.Count * 2, "↓ 한 바퀴 두 번");
+            Mark();
+            Move(es, MoveDirection.Up); yield return WaitRealtime(Gap);
+            LrRow("첫 항목(메인 음량)", "↑", lastSound, SettingsTab.Sound, 1, "첫 항목 ↑ = 마지막 항목");
             Mark();
             Move(es, MoveDirection.Down); yield return WaitRealtime(Gap);
+            LrRow("마지막 항목(효과음 음량)", "↓", firstSound, SettingsTab.Sound, 1, "마지막 항목 ↓ = 첫 항목");
+
+            // 마우스로 탭 버튼 · 닫기를 선택한 뒤: ←→ 아무 일 없음, ↓ 첫 항목 · ↑ 마지막 항목
+            Hover(es, gameTab.gameObject); yield return WaitRealtime(Gap);
+            Mark();
+            Move(es, MoveDirection.Left); yield return WaitRealtime(Gap);
+            Move(es, MoveDirection.Right); yield return WaitRealtime(Gap);
+            LrRow("게임 탭 버튼 (마우스 올림)", "← · →", gameTab, SettingsTab.Sound, 0, "탭 버튼 ← · →");
+            Mark();
             Move(es, MoveDirection.Down); yield return WaitRealtime(Gap);
-            Assert.AreEqual(settings.MusicVolumeSlider.gameObject, es.currentSelectedGameObject, S + "↓↓ → 음악 음량");
-            AssertSounds(2, 0, S + "↓ 항목 2번");
+            LrRow("게임 탭 버튼 (마우스 올림)", "↓", firstSound, SettingsTab.Sound, 1, "탭 버튼 ↓ = 첫 항목");
+            Hover(es, close.gameObject); yield return WaitRealtime(Gap);
+            Mark();
+            Move(es, MoveDirection.Left); yield return WaitRealtime(Gap);
+            Move(es, MoveDirection.Right); yield return WaitRealtime(Gap);
+            LrRow("닫기 버튼 (마우스 올림)", "← · →", close, SettingsTab.Sound, 0, "닫기 ← · →");
+            Mark();
+            Move(es, MoveDirection.Up); yield return WaitRealtime(Gap);
+            LrRow("닫기 버튼 (마우스 올림)", "↑", lastSound, SettingsTab.Sound, 1, "닫기 ↑ = 마지막 항목");
+
+            // Tab 키 · 마우스 클릭 탭 전환: 첫 항목 선택, 소리 한 번
+            Mark();
+            settings.ShowNextTab(); yield return WaitRealtime(Gap);
+            LrRow("효과음 음량", "Tab", settings.GetTabItems(SettingsTab.Game)[0], SettingsTab.Game, 1, "Tab 키");
+
+            // 첫 항목이 아닌 항목을 고른 채 Tab으로 한 바퀴 돌아오면 선택 표시는 첫 항목 하나만 (숨긴 항목에 표시가 남지 않음)
+            const string RS = "[2 탭 한 바퀴 뒤 선택 표시] ";
+            Move(es, MoveDirection.Up); yield return WaitRealtime(Gap);
+            List<Selectable> gameItems = settings.GetTabItems(SettingsTab.Game);
+            Assert.AreEqual(gameItems[gameItems.Count - 1].gameObject, es.currentSelectedGameObject, RS + "↑ = 게임 탭 마지막 항목");
+            for (int i = 0; i < 3; i++) { settings.ShowNextTab(); yield return WaitRealtime(Gap); }
+            Assert.AreEqual(SettingsTab.Game, settings.CurrentTab, RS + "Tab 세 번이면 게임 탭");
+            for (int i = 0; i < gameItems.Count; i++)
+            {
+                UIPopupSelect select = gameItems[i].GetComponent<UIPopupSelect>();
+                Assert.IsNotNull(select, RS + gameItems[i].name + "에 UIPopupSelect");
+                Assert.AreEqual(i == 0, select.IsHighlighted, RS + gameItems[i].name + (i == 0 ? " 선택 표시 켜짐" : " 선택 표시 꺼짐"));
+            }
+
+            Mark();
+            Hover(es, screenTab.gameObject); yield return WaitRealtime(Gap);
+            MouseClick(es, screenTab.gameObject); yield return WaitRealtime(Gap);
+            LrRow("화면 탭 버튼 올림 + 클릭", "(마우스)", settings.GetTabItems(SettingsTab.Screen)[0], SettingsTab.Screen, 1, "화면 탭 올림 + 클릭");
+            soundTab.onClick.Invoke(); yield return WaitRealtime(Gap);
+
+            // ↓ 항목 이동 (메인 음량 → 음악 음량)
+            Mark();
+            Move(es, MoveDirection.Down); yield return WaitRealtime(Gap);
+            Assert.AreEqual(settings.MusicVolumeSlider.gameObject, es.currentSelectedGameObject, S + "↓ → 음악 음량");
+            AssertSounds(1, 0, S + "↓ 항목 1번");
+
+            // 음량 슬라이더 ←→: 값만 바뀌고 선택 그대로, 슬라이더 소리
+            Slider music = settings.MusicVolumeSlider;
+            float musicBefore = music.value;
+            Mark();
+            Move(es, musicBefore > music.minValue ? MoveDirection.Left : MoveDirection.Right); yield return WaitRealtime(0.1f);
+            Assert.AreNotEqual(musicBefore, music.value, LR + "음악 음량 ←→: 값 바뀜");
+            Move(es, musicBefore > music.minValue ? MoveDirection.Right : MoveDirection.Left); yield return WaitRealtime(0.1f);
+            Assert.AreEqual(musicBefore, music.value, LR + "음악 음량 ←→: 원래 값");
+            LrRow("음악 음량 슬라이더", "← · →", music, SettingsTab.Sound, 2, "음악 음량 ←→");
 
             // 효과음 음량: 값 50 → ◀ 45 → ◀ 40, 소리는 바뀐 음량으로
             Slider sfx = settings.SfxVolumeSlider;
@@ -603,6 +718,19 @@ public class TitlePlayTests
             Mark();
             Get<Button>(settings, "measureOffsetButton").onClick.Invoke(); yield return WaitRealtime(Gap);
             AssertSounds(0, 1, S + "오프셋 측정 버튼");
+
+            // 판정 오프셋 줄 ←→: 값만 바뀌고 선택 그대로 (UINavigateStepper)
+            Selectable offsetRow = Get<Selectable>(settings, "offsetRow");
+            GameManager.Settings.OffsetMs = 0;
+            es.SetSelectedGameObject(offsetRow.gameObject);
+            yield return WaitRealtime(Gap);
+            Mark();
+            Move(es, MoveDirection.Right); yield return WaitRealtime(Gap);
+            Assert.Greater(GameManager.Settings.OffsetMs, 0, LR + "오프셋 →: 값 늘어남");
+            Move(es, MoveDirection.Left); yield return WaitRealtime(Gap);
+            Assert.AreEqual(0, GameManager.Settings.OffsetMs, LR + "오프셋 ←: 원래 값");
+            LrRow("판정 오프셋 줄", "← · →", offsetRow, SettingsTab.Game, 2, "오프셋 ←→");
+            Debug.Log(lrLog.ToString());
 
             // 화면 탭: 드롭다운 열기 클릭 1 · 목록 안 ↓ 1 · 같은 값 0 · 다른 값 1
             Get<Button>(settings, "screenTabButton").onClick.Invoke(); yield return WaitRealtime(Gap);
@@ -680,19 +808,19 @@ public class TitlePlayTests
         log.Append($"| 바탕 · 라벨 색 | {Hex(measure.image.color)} · {Hex(settings.MeasureOffsetText.color)} (UITheme {Hex(theme.popupButtonDisabled)} · {Hex(theme.popupButtonDisabledText)}), 틴트 {Hex(tint)} |\n");
         log.Append($"| isTextOverflowing | {settings.MeasureOffsetText.isTextOverflowing} |\n");
 
-        // ↓ 순서: 게임 탭 → 판정 오프셋 → 크레딧 → 게임 탭 (꺼진 버튼을 지나지 않음)
-        GameObject tabButton = es.currentSelectedGameObject;
-        StringBuilder order = new StringBuilder(tabButton.name);
-        for (int i = 0; i < 3; i++)
+        // ↓ 순서: 판정 오프셋(탭 전환 뒤 첫 선택) → 크레딧 → 판정 오프셋 (꺼진 버튼을 지나지 않고 탭 안에서만 돈다)
+        GameObject firstItem = es.currentSelectedGameObject;
+        Assert.AreEqual(settings.GetTabItems(SettingsTab.Game)[0].gameObject, firstItem, S + "탭 전환 뒤 선택 = 첫 항목(판정 오프셋)");
+        StringBuilder order = new StringBuilder(firstItem.name);
+        for (int i = 0; i < 2; i++)
         {
             Move(es, MoveDirection.Down); yield return null;
             Assert.AreNotEqual(measure.gameObject, es.currentSelectedGameObject, S + "↓ 꺼진 버튼으로 가지 않음");
             order.Append(" → ").Append(es.currentSelectedGameObject.name);
         }
-        Assert.AreEqual(tabButton, es.currentSelectedGameObject, S + "↓ 세 번이면 게임 탭으로 돌아옴 (항목 2개)");
+        Assert.AreEqual(firstItem, es.currentSelectedGameObject, S + "↓ 두 번이면 첫 항목으로 돌아옴 (항목 2개)");
         Move(es, MoveDirection.Down); yield return null;
-        Move(es, MoveDirection.Down); yield return null;
-        Assert.AreEqual(settings.CreditsButton.gameObject, es.currentSelectedGameObject, S + "↓↓ → 크레딧");
+        Assert.AreEqual(settings.CreditsButton.gameObject, es.currentSelectedGameObject, S + "↓ → 크레딧");
         Move(es, MoveDirection.Up); yield return null;
         Assert.AreNotEqual(measure.gameObject, es.currentSelectedGameObject, S + "크레딧에서 ↑ = 판정 오프셋");
         order.Append(" | 크레딧 ↑ → ").Append(es.currentSelectedGameObject.name);
@@ -721,7 +849,7 @@ public class TitlePlayTests
         Assert.AreEqual(Color.white, measure.image.canvasRenderer.GetColor(), S + "올림 · 누름 강조 없음 (틴트 그대로)");
         log.Append($"| 마우스 올림 · 클릭 · Enter | 선택 {es.currentSelectedGameObject.name} 그대로, 소리 이동 {sound.UiMovePlayCount - moveStart} · 클릭 {sound.UiClickPlayCount - clickStart}, 측정 로그 {measureLogs}, 맨 위 팝업 {GameManager.UI.TopPopup.name} |\n");
 
-        // 탭 전환 · 다시 열기: 선택은 탭 버튼, 꺼진 버튼 아님
+        // 탭 전환 · 다시 열기: 선택은 첫 항목(판정 오프셋), 꺼진 버튼 아님
         settings.ShowNextTab(); yield return null;
         settings.ShowNextTab(); yield return null;
         settings.ShowNextTab(); yield return null;
@@ -768,29 +896,30 @@ public class TitlePlayTests
         RectTransform creditsRow = (RectTransform)settings.CreditsButton.transform.parent;
         log.Append($"설정 크레딧 줄 {creditsRow.name}: 화면 {ScreenRect(creditsRow)} · 패널 {panel}\n");
 
-        // ↓: 게임 탭 → 판정 오프셋 → (오프셋 측정: 기능이 있을 때만) → 크레딧 → 게임 탭. 크레딧에서 ↑ = 바로 위 항목
+        // ↓: 판정 오프셋(첫 선택) → (오프셋 측정: 기능이 있을 때만) → 크레딧 → 판정 오프셋. 크레딧에서 ↑ = 바로 위 항목
         Selectable[] items = settings.GetTabItems(SettingsTab.Game).ToArray();
         Selectable[] expected = Popup_Settings.IsMeasureOffsetAvailable
             ? new Selectable[] { items[0], settings.MeasureOffsetButton, settings.CreditsButton }
             : new Selectable[] { items[0], settings.CreditsButton };
         CollectionAssert.AreEqual(expected, items, S + "게임 탭 항목 (오프셋 측정이 꺼져 있으면 판정 오프셋 → 크레딧)");
-        GameObject gameTabButton = es.currentSelectedGameObject;
-        StringBuilder order = new StringBuilder(gameTabButton.name);
-        foreach (Selectable item in items)
+        Assert.AreEqual(items[0].gameObject, es.currentSelectedGameObject, S + "탭 전환 뒤 선택 = 첫 항목");
+        StringBuilder order = new StringBuilder(items[0].name);
+        for (int i = 1; i < items.Length; i++)
         {
             Move(es, MoveDirection.Down); yield return null;
-            Assert.AreEqual(item.gameObject, es.currentSelectedGameObject, S + "↓ " + item.name);
+            Assert.AreEqual(items[i].gameObject, es.currentSelectedGameObject, S + "↓ " + items[i].name);
             order.Append(" → ").Append(es.currentSelectedGameObject.name);
         }
         Move(es, MoveDirection.Up); yield return null;
         Assert.AreEqual(items[items.Length - 2].gameObject, es.currentSelectedGameObject, S + "크레딧에서 ↑");
         Move(es, MoveDirection.Down); yield return null;
         Move(es, MoveDirection.Down); yield return null;
-        Assert.AreEqual(gameTabButton, es.currentSelectedGameObject, S + "크레딧에서 ↓ = 게임 탭 버튼");
+        Assert.AreEqual(items[0].gameObject, es.currentSelectedGameObject, S + "크레딧에서 ↓ = 첫 항목 (탭 버튼으로 가지 않음)");
+        order.Append(" → ").Append(es.currentSelectedGameObject.name);
         log.Append("↓ 순서: ").Append(order).Append('\n');
-        // 게임 탭 버튼의 ↑는 기존 설계대로 닫기 버튼이므로, ↓로 다시 크레딧까지 간다
-        for (int i = 0; i < items.Length; i++) { Move(es, MoveDirection.Down); yield return null; }
-        Assert.AreEqual(settings.CreditsButton.gameObject, es.currentSelectedGameObject, S + "↓ 끝 = 크레딧");
+        // 첫 항목에서 ↑ = 마지막 항목(크레딧)
+        Move(es, MoveDirection.Up); yield return null;
+        Assert.AreEqual(settings.CreditsButton.gameObject, es.currentSelectedGameObject, S + "첫 항목 ↑ = 크레딧");
 
         // Enter → 크레딧 열림
         int clickStart = sound.UiClickPlayCount;
@@ -888,6 +1017,15 @@ public class TitlePlayTests
     private static void Hover(EventSystem es, GameObject target)
     {
         ExecuteEvents.Execute(target, Pointer(es), ExecuteEvents.pointerEnterHandler);
+    }
+
+    /// <summary>마우스 왼쪽 클릭: 누름(선택) → 뗌 → 클릭 (실제 마우스와 같은 순서)</summary>
+    private static void MouseClick(EventSystem es, GameObject target)
+    {
+        PointerEventData press = new PointerEventData(es) { button = PointerEventData.InputButton.Left, eligibleForClick = true, pointerPress = target };
+        ExecuteEvents.Execute(target, press, ExecuteEvents.pointerDownHandler);
+        ExecuteEvents.Execute(target, press, ExecuteEvents.pointerUpHandler);
+        ExecuteEvents.Execute(target, press, ExecuteEvents.pointerClickHandler);
     }
 
     private static void AssertColor(Color expected, Color actual, string message)

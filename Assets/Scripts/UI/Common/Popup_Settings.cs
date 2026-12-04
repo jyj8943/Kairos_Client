@@ -24,20 +24,22 @@ using UnityEngine.UI;
 /// - 닫힐 때 Closed를 알린다 (인게임은 이것을 구독해 오프셋이 바뀌었으면 재시작을 묻는다). 이 창은 누가 열었는지 알지 않는다.
 /// - 탭 3개(사운드·게임·화면, 알약 모양): 고른 탭은 포인트색 채움·흰 글자, 나머지는 기본 버튼 톤(흰색 75% + 테두리). 고른 탭의 내용만 보인다. 마지막 탭은 이 실행 동안 기억한다.
 /// - 키보드는 EventSystem(UI 맵)의 Navigate·Submit을 그대로 쓴다.
-///   ↑↓: 탭 줄 → 탭 안 항목 → (마지막에서 ↓) 탭 줄. 탭 줄에서 ↑는 닫기 버튼. Selectable Navigation을 Explicit으로 연결한다.
-///   ←→: 탭 줄은 탭 사이 이동, 슬라이더는 기본 동작(값), 오프셋 줄은 UINavigateStepper로 ◀▶와 같게 값을 바꾼다.
+///   ↑↓: 지금 탭 안 항목만 돈다 (마지막에서 ↓ = 첫 항목, 처음에서 ↑ = 마지막 항목). 탭 버튼 · 닫기 버튼으로는 가지 않는다 (12/4). Selectable Navigation을 Explicit으로 연결한다.
+///   ←→: 값 조절만. 슬라이더는 기본 동작(값), 오프셋 줄은 UINavigateStepper로 ◀▶와 같게 값을 바꾼다. 탭 줄 · 닫기 버튼에서는 아무 일도 하지 않는다
+///   (선택이 옮겨 가지 않아 소리도 없음, 12/4).
 ///   Tab 키: 다음 탭 (입력 에셋 Settings/NextTab. 열 때 구독하고 닫을 때·OnDestroy에서 끊는다).
 ///   ESC: UIManager → OnCancelRequested() → 닫기 (닫을 때 자동 저장).
-/// - 열 때와 탭을 바꿀 때 선택은 지금 탭 버튼에 둔다. 바깥(어두운 배경) 클릭으로는 닫히지 않는다.
+/// - 열 때와 탭을 바꿀 때 선택은 지금 탭의 첫 항목에 둔다. 탭 버튼 · 닫기 버튼은 마우스로만 고른다 (닫기는 ESC도). 바깥(어두운 배경) 클릭으로는 닫히지 않는다.
 /// - 일시정지 메뉴 위에서 열면 닫을 때 일시정지 메뉴의 선택으로 돌아간다 (UIPopup이 이전 선택을 되돌린다).
 /// - UI 효과음 (11/29): 사용자 동작에만, 한 동작에 한 번.
-///   · 항목 · 탭 버튼 · 닫기 사이 선택 이동(↑↓←→ · 마우스): 각 Selectable의 UIButtonSound (드롭다운 목록 항목 Toggle_Item 포함, 키 이동만).
+///   · 선택 이동(항목 사이 ↑↓ · 마우스 올림 · 누름): 각 Selectable의 UIButtonSound (드롭다운 목록 항목 Toggle_Item 포함, 키 이동만).
 ///   · 닫기 버튼 · 오프셋 측정 버튼 클릭: UIButtonSound의 클릭 소리. ESC로 닫기: OnCancelRequested가 클릭 소리.
 ///   · 드롭다운 열기: 드롭다운의 UIButtonSound가 클릭 소리. 항목을 골라 값이 바뀌면 OnResolutionChanged · OnWindowModeChanged가 클릭 소리 (같은 값이면 onValueChanged가 오지 않아 소리 없음).
-///   · 탭 전환(클릭 · Tab 키, 탭이 실제로 바뀔 때만): ChangeTab이 이동 소리. 탭 버튼의 UIButtonSound는 클릭 소리를 끈다.
+///   · 탭 전환 (탭이 실제로 바뀔 때만 한 번): Tab 키는 ChangeTab이 이동 소리 (첫 항목 선택은 코드라 소리 없음). 클릭은 마우스를 올리거나 누르는 순간 탭 버튼이 선택되며 나는
+///     UIButtonSound 이동 소리 하나뿐이다 (ChangeTab은 소리를 내지 않는다, 12/4). 탭 버튼의 UIButtonSound는 클릭 소리를 끈다.
 ///   · 음량(슬라이더 ←→ · 끌기 · ◀▶): 값 처리 함수가 SoundManager에 음량을 넣은 뒤 PlayUiSliderMove (슬라이더 전용 간격 0.08초) → 바뀐 음량으로 들린다.
 ///   · 판정 오프셋(◀▶ · 줄에서 ←→): 값이 실제로 바뀔 때만 이동 소리.
-///   · 열 때 저장값 표시(SetValueWithoutNotify) · 첫 선택 · 탭 전환 뒤 탭 버튼 선택 · 닫힘 뒤 선택 복원 · 창 모드에 따른 해상도 목록 다시 채우기는 소리 없음.
+///   · 열 때 저장값 표시(SetValueWithoutNotify) · 첫 선택 · 탭 전환 뒤 첫 항목 선택 · 닫힘 뒤 선택 복원 · 창 모드에 따른 해상도 목록 다시 채우기는 소리 없음.
 /// </summary>
 public class Popup_Settings : UIPopup
 {
@@ -112,7 +114,7 @@ public class Popup_Settings : UIPopup
     [SerializeField] private TMP_Dropdown windowModeDropdown;
 
     [Header("아래")]
-    [Tooltip("키 안내 줄 (↑↓ 항목 · ←→ 값 조절 · Tab 탭 전환 · ESC 닫기 (자동 저장))")]
+    [Tooltip("키 안내 줄 (↑↓ 항목 · Enter 선택 · ←→ 값 조절 · Tab 탭 전환 · ESC 닫기 (자동 저장))")]
     [SerializeField] private KeyGuideBar keyGuideBar;
     [Tooltip("탭에 따라 크기가 바뀌지 않는지 확인할 패널 (Img_Panel)")]
     [SerializeField] private RectTransform panelRect;
@@ -249,7 +251,7 @@ public class Popup_Settings : UIPopup
     }
 
     /// <summary>
-    /// 연다 (UIManager.OpenSettings). 마지막으로 연 탭을 보여주고 그 탭 버튼을 선택한다.
+    /// 연다 (UIManager.OpenSettings). 마지막으로 연 탭을 보여주고 그 탭의 첫 항목을 선택한다.
     /// </summary>
     public void Show()
     {
@@ -260,7 +262,7 @@ public class Popup_Settings : UIPopup
         RefreshAll();
         ShowTab(state.tab, false);
         Open();
-        SelectTabButton();
+        SelectFirstItem();
         Debug.Log($"[Popup_Settings] 열림: 탭 {state.tab}", this);
     }
 
@@ -309,20 +311,22 @@ public class Popup_Settings : UIPopup
 
     // ───── 탭 ─────
 
-    private void OnClickSoundTab() => ChangeTab(SettingsTab.Sound);
-    private void OnClickGameTab() => ChangeTab(SettingsTab.Game);
-    private void OnClickScreenTab() => ChangeTab(SettingsTab.Screen);
+    // 클릭: 마우스를 올리거나 누르는 순간 그 탭 버튼이 선택되며 UIButtonSound가 이동 소리를 이미 냈으므로 탭 전환 소리는 내지 않는다 (한 동작 한 소리)
+    private void OnClickSoundTab() => ChangeTab(SettingsTab.Sound, false);
+    private void OnClickGameTab() => ChangeTab(SettingsTab.Game, false);
+    private void OnClickScreenTab() => ChangeTab(SettingsTab.Screen, false);
 
-    /// <summary>다음 탭으로 (Tab 키). 사운드 → 게임 → 화면 → 사운드</summary>
+    /// <summary>다음 탭으로 (Tab 키). 사운드 → 게임 → 화면 → 사운드. 첫 항목 선택은 코드로 옮겨 소리가 없으므로 여기서 이동 소리를 한 번 낸다</summary>
     public void ShowNextTab()
     {
-        ChangeTab((SettingsTab)(((int)state.tab + 1) % 3));
+        ChangeTab((SettingsTab)(((int)state.tab + 1) % 3), true);
     }
 
-    /// <summary>사용자가 탭을 고른다 (클릭 · Tab 키). 탭이 실제로 바뀌면 이동 소리를 한 번 낸다 (지금 탭을 다시 누르면 소리 없음)</summary>
-    private void ChangeTab(SettingsTab tab)
+    /// <summary>사용자가 탭을 고른다 (클릭 · Tab 키). playSound면 탭이 실제로 바뀔 때 이동 소리를 한 번 낸다 (지금 탭을 다시 누르면 소리 없음)</summary>
+    /// <param name="playSound">Tab 키 = true. 클릭 = false (탭 버튼 선택 소리가 그 동작의 소리)</param>
+    private void ChangeTab(SettingsTab tab, bool playSound)
     {
-        if (tab != state.tab) PlayMoveSound();
+        if (playSound && tab != state.tab) PlayMoveSound();
         ShowTab(tab, true);
     }
 
@@ -347,8 +351,8 @@ public class Popup_Settings : UIPopup
     /// <summary>
     /// 탭을 바꾼다: 고른 탭 내용만 켜고, 탭 버튼 모양과 ↑↓ 연결을 다시 맞춘다.
     /// </summary>
-    /// <param name="selectTabButton">true면 선택을 지금 탭 버튼에 둔다 (탭 안 첫 항목이 아니라)</param>
-    private void ShowTab(SettingsTab tab, bool selectTabButton)
+    /// <param name="selectFirstItem">true면 선택을 지금 탭의 첫 항목에 둔다</param>
+    private void ShowTab(SettingsTab tab, bool selectFirstItem)
     {
         state.tab = tab;
         soundTab.SetActive(tab == SettingsTab.Sound);
@@ -360,7 +364,7 @@ public class Popup_Settings : UIPopup
         ApplyTabStyle(screenTabButton, screenTabBorder, screenTabText, screenTabEnText, tab == SettingsTab.Screen);
         LinkNavigation();
 
-        if (selectTabButton) SelectTabButton();
+        if (selectFirstItem) SelectFirstItem();
     }
 
     /// <summary>탭 모양: 고른 탭 = 포인트색 채움 + 흰 글자, 나머지 = 기본 버튼 톤 (흰색 75% + 테두리 + 기본 글자, 영문은 흐린 글자)</summary>
@@ -374,7 +378,7 @@ public class Popup_Settings : UIPopup
         }
     }
 
-    /// <summary>키 안내 줄: ↑↓ 항목 · ←→ 값 조절 · Tab 탭 전환 · ESC 닫기 (자동 저장). Tab 키 이름은 바인딩에서 읽는다</summary>
+    /// <summary>키 안내 줄: ↑↓ 항목 · Enter 선택 (해상도 · 창 모드 목록 열기, 버튼 누르기) · ←→ 값 조절 · Tab 탭 전환 · ESC 닫기 (자동 저장). Tab 키 이름은 바인딩에서 읽는다</summary>
     private void InitKeyGuide()
     {
         if (keyGuideBar == null)
@@ -386,6 +390,7 @@ public class Popup_Settings : UIPopup
         keyGuideBar.Init(new List<KeyGuideEntry>
         {
             new KeyGuideEntry(GameConstants.KeyGuide.SettingsItem, KeyGuideKey.Fixed(GameConstants.KeyGuide.UpDownKeys)),
+            new KeyGuideEntry(GameConstants.KeyGuide.SettingsSubmit, KeyGuideKey.Fixed(GameConstants.KeyGuide.EnterKey)),
             new KeyGuideEntry(GameConstants.KeyGuide.SettingsValue, KeyGuideKey.Fixed(GameConstants.KeyGuide.LeftRightKeys)),
             new KeyGuideEntry(GameConstants.KeyGuide.SettingsTab, nextTabAction != null
                 ? KeyGuideKey.FromAction(nextTabAction)
@@ -456,12 +461,10 @@ public class Popup_Settings : UIPopup
         return Mathf.Clamp(current + direction * GameConstants.Settings.VolumeStep, GameConstants.Settings.MinVolume, GameConstants.Settings.MaxVolume);
     }
 
-    private Button CurrentTabButton =>
-        state.tab == SettingsTab.Sound ? soundTabButton : (state.tab == SettingsTab.Game ? gameTabButton : screenTabButton);
-
-    private void SelectTabButton()
+    /// <summary>지금 탭의 첫 항목을 선택한다 (코드 선택이라 소리 없음)</summary>
+    private void SelectFirstItem()
     {
-        if (EventSystem.current != null && IsOpen) EventSystem.current.SetSelectedGameObject(CurrentTabButton.gameObject);
+        if (EventSystem.current != null && IsOpen) EventSystem.current.SetSelectedGameObject(GetTabItems(state.tab)[0].gameObject);
     }
 
     /// <summary>지금 탭 안의 선택 항목 (↑↓ 순서)</summary>
@@ -481,40 +484,31 @@ public class Popup_Settings : UIPopup
     }
 
     /// <summary>
-    /// ↑↓·←→ 연결: 탭 줄 ←→ 탭끼리, ↑ 닫기, ↓ 지금 탭 첫 항목. 탭 안은 위아래로 잇고 마지막에서 ↓, 처음에서 ↑는 지금 탭 버튼.
-    /// 항목의 ←→는 비워 둔다 (슬라이더는 값, 오프셋·배속 줄은 UINavigateStepper가 값을 바꾼다).
+    /// ↑↓ 연결 (12/4): ↑↓는 지금 탭 안 항목만 돈다 (마지막에서 ↓ = 첫 항목, 처음에서 ↑ = 마지막 항목). 탭 버튼 · 닫기 버튼으로는 가지 않는다
+    /// (탭 전환은 Tab 키 · 클릭, 닫기는 ESC · 클릭). 마우스로 탭 버튼 · 닫기를 선택한 뒤 ↓는 첫 항목, ↑는 마지막 항목.
+    /// ←→는 모두 비워 둔다: 탭 줄 · 닫기에서는 아무 일도 하지 않고, 항목에서는 슬라이더가 값을, 오프셋·배속 줄은 UINavigateStepper가 값을 바꾼다.
     /// </summary>
     private void LinkNavigation()
     {
         List<Selectable> items = GetTabItems(state.tab);
-        Button current = CurrentTabButton;
+        Selectable first = items[0];
+        Selectable last = items[items.Count - 1];
 
-        soundTabButton.navigation = TabNavigation(null, gameTabButton, items[0]);
-        gameTabButton.navigation = TabNavigation(soundTabButton, screenTabButton, items[0]);
-        screenTabButton.navigation = TabNavigation(gameTabButton, null, items[0]);
-        closeButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = current, selectOnLeft = screenTabButton };
+        Navigation outside = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = last, selectOnDown = first };
+        soundTabButton.navigation = outside;
+        gameTabButton.navigation = outside;
+        screenTabButton.navigation = outside;
+        closeButton.navigation = outside;
 
         for (int i = 0; i < items.Count; i++)
         {
             items[i].navigation = new Navigation
             {
                 mode = Navigation.Mode.Explicit,
-                selectOnUp = i == 0 ? current : items[i - 1],
-                selectOnDown = i == items.Count - 1 ? current : items[i + 1]
+                selectOnUp = items[(i - 1 + items.Count) % items.Count],
+                selectOnDown = items[(i + 1) % items.Count]
             };
         }
-    }
-
-    private Navigation TabNavigation(Selectable left, Selectable right, Selectable down)
-    {
-        return new Navigation
-        {
-            mode = Navigation.Mode.Explicit,
-            selectOnLeft = left,
-            selectOnRight = right != null ? right : (Selectable)closeButton,
-            selectOnUp = closeButton,
-            selectOnDown = down
-        };
     }
 
     // ───── 값 ─────
