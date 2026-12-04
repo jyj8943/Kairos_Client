@@ -14,7 +14,7 @@ using UnityEngine.TestTools;
 /// 첫 입장 진입 데이터(TitleEntryData { playIntro = true })로 타이틀을 Load한다. 들어가기 전 StopBgm(0) (BGM이 처음부터 시작하게).
 /// 연출 시계는 BGM 재생 위치라 재생 배율과 상관없다.
 /// - T1 시각: 요소별 "알파가 0을 넘은 BGM 위치 − 시간표 시각" (한 프레임 이내) · 끝나면 선택 Btn_Play · sendNavigationEvents 원래대로
-/// - T2 입력 막힘: 연출 중 ↓ · Enter · ESC → 건너뛰기만 (선택 그대로 · 씬 이동 없음 · 종료 팝업 없음) → 다음 Enter에 곡 선택으로
+/// - T2 입력 막힘: 연출 중 마우스 올림 → 버튼 레이캐스트가 닿지 않아 선택 · 소리 그대로, 연출 중 ↓ · Enter · ESC → 건너뛰기만 (선택 그대로 · 씬 이동 없음 · 종료 팝업 없음) → 다음 Enter에 곡 선택으로
 /// - T3 건너뛰기: 3초쯤 아무 키 → 그 프레임에 끝 상태 (요소 값 = 처음 값) · BGM은 계속 흐름
 /// - T4 두 번째 입장: 곡 선택에 갔다가 돌아오면 연출 없음 · 첫 프레임부터 끝 상태 · 바로 조작
 /// - 끝 상태마다 버전 글자 = GameConstants.Title.VersionFormat(Application.version), Application.version = Player Settings Version
@@ -133,6 +133,17 @@ public class TitleIntroPlayTests
             yield return WaitIntro(title, 1.0);
             GameObject play = title.ButtonRect(0).gameObject;
             Assert.AreEqual(play, EventSystem.current.currentSelectedGameObject, "연출 중 선택 Btn_Play (숨김)");
+            if (key == Key.DownArrow)
+            {
+                // 연출 중 마우스 올림: 메뉴 버튼 레이캐스트가 꺼져 있어 포인터가 닿지 않는다 (UISelectOnHover가 받지 못함 → 선택 · 소리 그대로)
+                int move = Sound.UiMovePlayCount;
+                for (int i = 0; i < TitleIntroRules.ButtonCount; i++)
+                    Assert.IsFalse(PointerHits(title.ButtonRect(i)), $"연출 중 버튼 {title.ButtonRect(i).name} 위 마우스가 닿지 않음");
+                yield return null;
+                Assert.AreEqual(play, EventSystem.current.currentSelectedGameObject, "연출 중 마우스 올림: 선택 그대로");
+                Assert.AreEqual(move, Sound.UiMovePlayCount, "연출 중 마우스 올림: 이동 소리 없음");
+                log.Append($"연출 중 마우스 올림 ({title.IntroTime:0.000}초): 버튼 4개 레이캐스트 닿지 않음 · 선택 {play.name} 그대로 · 이동 0\n");
+            }
             double at = title.IntroTime;
             yield return Hold(key, 4, title);
             Assert.IsFalse(title.IsIntroPlaying, key + ": 건너뜀");
@@ -141,6 +152,8 @@ public class TitleIntroPlayTests
             Assert.AreEqual(GameConstants.Scenes.Title, SceneManager.GetActiveScene().name);
             Assert.IsFalse(GameManager.UI.HasOpenPopup, key + ": 종료 팝업 없음");
             Assert.IsTrue(EventSystem.current.sendNavigationEvents, key + ": 다음 프레임부터 조작");
+            if (key == Key.DownArrow)
+                Assert.IsTrue(PointerHits(title.ButtonRect(2)), "건너뛴 뒤 Btn_Settings 위 마우스가 닿음 (마우스 올림 선택 가능)");
             log.Append($"{key}: {at:0.000}초에 건너뜀 → 선택 {EventSystem.current.currentSelectedGameObject.name}, 로딩 {GameManager.Scene.IsLoading}, 팝업 {GameManager.UI.HasOpenPopup}\n");
         }
 
@@ -331,6 +344,17 @@ public class TitleIntroPlayTests
         InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
         yield return null;
         yield return null;
+    }
+
+    /// <summary>버튼 가운데에 포인터를 두었을 때 맨 위 레이캐스트가 그 버튼(또는 자식)에 닿으면 true (실제 마우스 올림이 가능한지)</summary>
+    private static bool PointerHits(RectTransform button)
+    {
+        Canvas root = button.GetComponentInParent<Canvas>().rootCanvas;
+        Camera cam = root.renderMode == RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
+        Vector2 point = RectTransformUtility.WorldToScreenPoint(cam, button.TransformPoint(button.rect.center));
+        List<RaycastResult> results = new List<RaycastResult>();
+        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, results);
+        return results.Count > 0 && results[0].gameObject.transform.IsChildOf(button);
     }
 
     private static IEnumerator Wait(float seconds)

@@ -14,7 +14,7 @@ using UnityEngine.UI;
 ///   · 로딩 중(GameSceneManager.IsLoading)에도 내지 않는다.
 ///   · 이미 선택된 버튼에 마우스를 다시 올리면 선택이 바뀌지 않아 OnSelect가 오지 않는다.
 ///   · 마우스로 눌러 선택이 바뀐 클릭 소리 버튼(Button + playClick, 누름 = PointerEventData.eligibleForClick)은 이동 소리를 내지 않는다.
-///     뗄 때 클릭 소리 하나만 난다 (한 동작 한 소리, 12/3: UISelectOnHover가 없는 타이틀 메뉴는 누르는 순간 선택이 바뀐다).
+///     뗄 때 클릭 소리 하나만 난다 (한 동작 한 소리, 12/3: UISelectOnHover가 없는 버튼은 누르는 순간 선택이 바뀐다).
 /// - 클릭 소리: Button.onClick에 SoundManager.PlayUiClick을 연결한다 (마우스 클릭 · Enter 모두 onClick을 거쳐 한 번).
 ///   Awake에서 연결해 화면 쪽 클릭 처리(씬 이동 · 팝업 열기)보다 먼저 울린다. SoundManager가 DontDestroy라 씬이 바뀌어도 끊기지 않는다.
 ///   버튼이 interactable이 아니면 onClick이 오지 않아 소리가 나지 않는다. onClick 안에서는 interactable을 다시 보지 않는다

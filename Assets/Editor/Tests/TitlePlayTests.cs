@@ -12,14 +12,15 @@ using UnityEngine.UI;
 using static PlayTestUtil;
 
 /// <summary>
-/// 타이틀 화면 PlayMode 확인 (EnterPlayMode 방식, 타이틀 안에서만 · 씬 이동 없음). 같은 타이틀 진입을 반복하던 테스트를 3개로 합쳤다.
+/// 타이틀 화면 PlayMode 확인 (EnterPlayMode 방식, 타이틀 안에서 확인 · 메뉴 마우스 마지막 단계만 곡 선택으로 이동). 같은 타이틀 진입을 반복하던 테스트를 3개로 합쳤다.
 /// 소리 횟수는 SoundManager.UiMovePlayCount · UiClickPlayCount 증가량. 입장 연출은 TestSpeed가 꺼 둔다 (TitleScene.SkipTitleIntroForTests).
 /// <para>Title_Menu_KeysHighlightButtonSound (타이틀 메뉴)</para>
 /// - 키 안내 "↑↓ 이동 · Enter 선택 · ESC 종료", ESC(실제 키) → 종료 확인 팝업, ESC 한 번 더 → 닫힘 · 게임은 끝나지 않음 (옛 KeyControl K5)
 /// - 들어오면 Btn_Play만 강조, ↓(실제 키) → Btn_Editor만 강조, 종료 확인 팝업을 열었다 닫으면 Btn_Editor 강조로 돌아옴 (옛 KeyControl K7)
-/// - 버튼 효과음: 첫 선택 이동 0 · ↓ 3번 = 3 · 코드 선택 0 · 갈 곳 없는 ← 0 · 맨 위 ↑(이어짐) 1 · 마우스 올림 0(선택 · 강조 그대로) ·
+/// - 버튼 효과음: 첫 선택 이동 0 · ↓ 3번 = 3 · 코드 선택 0 · 갈 곳 없는 ← 0 · 맨 위 ↑(이어짐) 1 · 마우스 올림 1(선택 · 강조 이동) · 같은 버튼 다시 올림 0 ·
 ///   같은 프레임 두 번 = 1 · Enter 클릭 1 · 설정 창 닫힘 선택 복원 0 · 확인 팝업 동안 뒤 버튼 0 · 효과음 2D (옛 UIButtonSound U1)
-/// - 타이틀 메뉴 마우스: 입장 직후 Btn_Play · 마우스 올림 선택 · 강조 그대로 소리 0 · ↓ 이동 1 · 다른 버튼 마우스 클릭 = 선택 + 실행, 클릭 1 · 이동 0 (옛 UIButtonSound U2)
+/// - 타이틀 메뉴 마우스: TitleScene UISelectOnHover 4 · 입장 직후 Btn_Play · 마우스 올림 = 선택 · 강조 이동 + 이동 1 · 같은 버튼 다시 올림 0 · ↓ 이동 1 ·
+///   다른 버튼 마우스 클릭 = 선택 + 실행, 클릭 1 · 이동 0 · Btn_Editor 클릭 → 곡 선택 나만의 채보 탭 (옛 UIButtonSound U2)
 /// <para>Title_ConfirmPopup_SoundAndTone (확인 팝업)</para>
 /// - 효과음: 열기 0 · ←→ 1 (끝 0) · 마우스 올림 1 · 취소(Enter) 클릭 1 · 닫힘 선택 복원 0 · ESC 클릭 1 · 위험 표시 확인 클릭 1 (콜백 1회) ·
 ///   설정 창 위에 연 확인 팝업 확인 클릭 1 (옛 PopupSound C1)
@@ -157,15 +158,18 @@ public class TitlePlayTests
         Assert.AreEqual(quit.gameObject, es.currentSelectedGameObject, S + "맨 위 ↑ → 맨 아래로 이어짐");
         Assert.AreEqual(moveStart + 4, sound.UiMovePlayCount, S + "이어진 이동 = 1회");
 
-        // 마우스 올림: 선택 · 강조 그대로, 이동 0회 (타이틀 메뉴에 UISelectOnHover 없음)
+        // 마우스 올림 (UISelectOnHover): 선택 · 강조 이동 + 이동 1회, 같은 버튼 다시 올림 = 0회
         foreach (Button b in new[] { play, editor, settings, quit })
-            Assert.IsNull(b.GetComponent<UISelectOnHover>(), $"{S}{b.name}에 UISelectOnHover 없음");
+            Assert.IsNotNull(b.GetComponent<UISelectOnHover>(), $"{S}{b.name}에 UISelectOnHover");
         Hover(es, editor.gameObject);
         yield return WaitRealtime(Gap);
-        Assert.AreEqual(quit.gameObject, es.currentSelectedGameObject, S + "마우스 올림으로 선택 안 바뀜");
-        Assert.IsTrue(quit.GetComponent<UISelectHighlight>().IsHighlighted, S + "강조는 선택(Btn_Quit)에 그대로");
-        Assert.IsFalse(editor.GetComponent<UISelectHighlight>().IsHighlighted, S + "올린 버튼은 강조 안 됨");
-        Assert.AreEqual(moveStart + 4, sound.UiMovePlayCount, S + "마우스 올림 = 이동 0회");
+        Assert.AreEqual(editor.gameObject, es.currentSelectedGameObject, S + "마우스 올림 = 선택");
+        Assert.IsTrue(editor.GetComponent<UISelectHighlight>().IsHighlighted, S + "올린 버튼 강조");
+        Assert.IsFalse(quit.GetComponent<UISelectHighlight>().IsHighlighted, S + "앞 선택(Btn_Quit) 강조 꺼짐");
+        Assert.AreEqual(moveStart + 5, sound.UiMovePlayCount, S + "마우스 올림 = 이동 1회");
+        Hover(es, editor.gameObject);
+        yield return WaitRealtime(Gap);
+        Assert.AreEqual(moveStart + 5, sound.UiMovePlayCount, S + "같은 버튼 다시 올림 = 이동 0회");
 
         // 같은 프레임 두 번 → 1회
         int before = sound.UiMovePlayCount;
@@ -212,7 +216,7 @@ public class TitlePlayTests
                   $"(이동 {sound.UiMoveClip.length:0.###}s · 클릭 {sound.UiClickClip.length:0.###}s)");
     }
 
-    /// <summary>옛 UIButtonSound U2: 타이틀 메뉴 마우스 (올림은 선택 안 함, 클릭은 선택 + 실행)</summary>
+    /// <summary>옛 UIButtonSound U2: 타이틀 메뉴 마우스 (올림 = 선택, 클릭 = 선택 + 실행)</summary>
     private IEnumerator MenuMouse()
     {
         const string S = "[3 메뉴 마우스] ";
@@ -222,7 +226,7 @@ public class TitlePlayTests
         int titleHover = 0;
         foreach (UISelectOnHover h in Object.FindObjectsByType<UISelectOnHover>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             if (h.gameObject.scene.name == GameConstants.Scenes.Title) titleHover++;
-        Assert.AreEqual(0, titleHover, S + "TitleScene에 UISelectOnHover 0 (전역 팝업 것은 빼고)");
+        Assert.AreEqual(4, titleHover, S + "TitleScene에 UISelectOnHover 4 (메뉴 버튼, 전역 팝업 것은 빼고)");
         StringBuilder log = new StringBuilder("[TitlePlayTests] 타이틀 메뉴 마우스\n");
 
         string Highlighted()
@@ -246,26 +250,32 @@ public class TitlePlayTests
         yield return WaitRealtime(Gap);
         Row("입장 직후", play, 0, 0);
 
-        // Btn_Settings 위에 마우스 올림 (PointerEnter) · 나감: 그대로
+        // Btn_Settings 위에 마우스 올림 (PointerEnter): 선택 · 강조 이동, 이동 1
         Mark();
         Hover(es, settings.gameObject);
         yield return WaitRealtime(Gap);
+        Row("Btn_Settings 마우스 올림", settings, 1, 0);
+
+        // 나갔다가 같은 버튼에 다시 올림: 선택 그대로, 소리 없음
+        Mark();
         ExecuteEvents.Execute(settings.gameObject, new PointerEventData(es), ExecuteEvents.pointerExitHandler);
         yield return WaitRealtime(Gap);
-        Row("Btn_Settings 마우스 올림", play, 0, 0);
+        Hover(es, settings.gameObject);
+        yield return WaitRealtime(Gap);
+        Row("같은 버튼에 다시 올림", settings, 0, 0);
 
         // ↓ 키
         Mark();
         Move(es, MoveDirection.Down);
         yield return WaitRealtime(Gap);
-        Row("↓ 키", editor, 1, 0);
+        Row("↓ 키", quit, 1, 0);
 
-        // Btn_Quit 마우스 클릭 (누름 → 뗌 → 클릭): 선택 + 종료 확인 팝업, 클릭 1 · 이동 0
+        // 이미 선택된 Btn_Quit 마우스 클릭 (누름 → 뗌 → 클릭): 종료 확인 팝업, 클릭 1 · 이동 0
         Mark();
         PointerEventData press = new PointerEventData(es) { button = PointerEventData.InputButton.Left, eligibleForClick = true, pointerPress = quit.gameObject };
         ExecuteEvents.Execute(quit.gameObject, press, ExecuteEvents.pointerDownHandler);
         yield return null;
-        Assert.AreEqual(quit.gameObject, es.currentSelectedGameObject, S + "누르는 순간 선택");
+        Assert.AreEqual(quit.gameObject, es.currentSelectedGameObject, S + "누름: 선택 그대로");
         Assert.AreEqual(0, sound.UiMovePlayCount - move0, S + "누를 때 이동 소리 없음");
         ExecuteEvents.Execute(quit.gameObject, press, ExecuteEvents.pointerUpHandler);
         ExecuteEvents.Execute(quit.gameObject, press, ExecuteEvents.pointerClickHandler);
@@ -297,6 +307,28 @@ public class TitlePlayTests
         log.Append($"Btn_Settings 클릭: 팝업 {GameManager.UI.TopPopup.name} · 이동 {sound.UiMovePlayCount - move0} · 클릭 {sound.UiClickPlayCount - click0}\n");
         GameManager.UI.TopPopup.OnCancelRequested();
         yield return WaitRealtime(GameConstants.UI.TransitionSeconds + 0.1f);
+        Assert.IsFalse(GameManager.UI.HasOpenPopup, S + "설정 창 닫힘");
+
+        // Btn_Editor 마우스 클릭 (마지막 단계, 씬을 떠난다): 누르는 순간 선택 · 이동 0, 클릭 1 → 곡 선택 나만의 채보 탭
+        Mark();
+        press = new PointerEventData(es) { button = PointerEventData.InputButton.Left, eligibleForClick = true, pointerPress = editor.gameObject };
+        ExecuteEvents.Execute(editor.gameObject, press, ExecuteEvents.pointerDownHandler);
+        yield return null;
+        Row("Btn_Editor 누름", editor, 0, 0);
+        ExecuteEvents.Execute(editor.gameObject, press, ExecuteEvents.pointerUpHandler);
+        ExecuteEvents.Execute(editor.gameObject, press, ExecuteEvents.pointerClickHandler);
+        yield return null;
+        Assert.AreEqual(1, sound.UiClickPlayCount - click0, S + "Btn_Editor 클릭: 클릭 소리");
+        Assert.AreEqual(0, sound.UiMovePlayCount - move0, S + "Btn_Editor 클릭: 이동 소리");
+        float deadline = Time.realtimeSinceStartup + 20f;
+        while (SceneManager.GetActiveScene().name != GameConstants.Scenes.SongSelect || GameManager.Scene.IsLoading)
+        {
+            Assert.Less(Time.realtimeSinceStartup, deadline, S + "Btn_Editor → 곡 선택 이동");
+            yield return null;
+        }
+        Canvas_SongSelect songSelect = Object.FindFirstObjectByType<Canvas_SongSelect>();
+        Assert.AreEqual(ChartType.Custom, songSelect.CurrentTab, S + "Btn_Editor → 나만의 채보 탭");
+        log.Append($"Btn_Editor 클릭: 이동 {sound.UiMovePlayCount - move0} · 클릭 {sound.UiClickPlayCount - click0} → {SceneManager.GetActiveScene().name} {songSelect.CurrentTab} 탭\n");
 
         Debug.Log(log.ToString());
     }
