@@ -5,6 +5,7 @@ using UnityEngine.UI;
 /// <summary>
 /// UI 선택이 비지 않도록 유지한다.
 /// - 빈 곳 클릭 등으로 선택이 풀리면 마지막 선택을 다시 선택해, 바로 키보드로 이어서 조작할 수 있게 한다.
+/// - 맨 위 팝업이 선택을 비워 두는 동안(UIPopup.KeepsSelectionEmpty)은 되돌리지 않는다.
 /// - 씬(메뉴 Canvas)마다 하나 둔다.
 /// </summary>
 public class UISelectionKeeper : MonoBehaviour
@@ -36,6 +37,9 @@ public class UISelectionKeeper : MonoBehaviour
             lastSelected = current;
             return;
         }
+
+        // 맨 위 팝업이 선택을 비워 두는 동안(오프셋 측정 중)은 되돌리지 않는다
+        if (UIManager.HasInstance && GameManager.UI.TopPopup != null && GameManager.UI.TopPopup.KeepsSelectionEmpty) return;
 
         RestoreSelection(eventSystem);
     }

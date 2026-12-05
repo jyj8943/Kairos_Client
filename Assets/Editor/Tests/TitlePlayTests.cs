@@ -718,6 +718,15 @@ public class TitlePlayTests
             Mark();
             Get<Button>(settings, "measureOffsetButton").onClick.Invoke(); yield return WaitRealtime(Gap);
             AssertSounds(0, 1, S + "오프셋 측정 버튼");
+            // 측정 기능이 켜져 있으면 측정 팝업이 열린다. 다음 단계가 설정 창에서 이어지도록 바로 닫는다
+            if (Popup_Settings.IsMeasureOffsetAvailable)
+            {
+                Popup_OffsetMeasure measurePopup = GameManager.UI.Get<Popup_OffsetMeasure>();
+                Assert.IsTrue(measurePopup.IsOpen, S + "오프셋 측정 팝업 열림");
+                measurePopup.Close();
+                yield return WaitRealtime(Gap);
+                Assert.AreEqual(settings, GameManager.UI.TopPopup, S + "측정 팝업 닫은 뒤 설정 창");
+            }
 
             // 판정 오프셋 줄 ←→: 값만 바뀌고 선택 그대로 (UINavigateStepper)
             Selectable offsetRow = Get<Selectable>(settings, "offsetRow");

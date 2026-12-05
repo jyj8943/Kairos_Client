@@ -136,6 +136,29 @@ public class UITheme : ScriptableObject
     [Tooltip("카운트다운 숫자 빛 (하늘색, 알파 = 빛 세기, TMP Underlay)")]
     public Color countdownGlow = new Color(0x3E / 255f, 0x9B / 255f, 0xE0 / 255f, 0.6f);
 
+    [Header("오프셋 측정 팝업 (12/5, Popup_OffsetMeasure. 빠름 · 느림 점은 judgeFast · judgeSlow, 실패 빨강은 danger, 글자는 위 글자 색)")]
+    [Tooltip("오차 막대 바탕 (흰색)")]
+    public Color offsetMeasureBar = Color.white;
+    [Tooltip("오차 막대 50ms 눈금 (#2C2838 45%)")]
+    public Color offsetMeasureTick = new Color(0x2C / 255f, 0x28 / 255f, 0x38 / 255f, 0.45f);
+    [Tooltip("오차 막대 가운데 0 선 (#2C2838)")]
+    public Color offsetMeasureZeroLine = new Color32(0x2C, 0x28, 0x38, 0xFF);
+    [Tooltip("오차 막대 ±20ms 옅은 초록 칸 (#2C9C66 15%)")]
+    public Color offsetMeasureGoodZone = new Color(0x2C / 255f, 0x9C / 255f, 0x66 / 255f, 0.15f);
+    [Tooltip("중앙값 보라 삼각 + 선 (#8B7FD1)")]
+    public Color offsetMeasureMedian = new Color32(0x8B, 0x7F, 0xD1, 0xFF);
+    [Tooltip("마지막 점 테두리 (흰색)")]
+    public Color offsetMeasureLastDotBorder = Color.white;
+    [Tooltip("시계 테두리 원 (#2C2838 16%)")]
+    public Color offsetMeasureClockTrack = new Color(0x2C / 255f, 0x28 / 255f, 0x38 / 255f, 0.16f);
+    [Tooltip("시계 둘레 점: 꺼짐 (#2C2838 18%) · 켜짐 (하늘)")]
+    public Color offsetMeasureDotOff = new Color(0x2C / 255f, 0x28 / 255f, 0x38 / 255f, 0.18f);
+    public Color offsetMeasureDotOn = new Color32(0x3E, 0x9B, 0xE0, 0xFF);
+    [Tooltip("안내 음표 · 시계 가운데 점 (#8B7FD1)")]
+    public Color offsetMeasureNote = new Color32(0x8B, 0x7F, 0xD1, 0xFF);
+    [Tooltip("결과 \"지금 설정이 맞습니다\" (초록 #2C9C66)")]
+    public Color offsetMeasureSuccess = new Color32(0x2C, 0x9C, 0x66, 0xFF);
+
     [Header("타이틀 입장 연출 (11/30, Canvas_Title)")]
     [Tooltip("맨 앞 검정 덮개 Img_IntroBlack (알파는 연출이 CanvasGroup으로 1 → 0)")]
     public Color titleIntroBlack = Color.black;

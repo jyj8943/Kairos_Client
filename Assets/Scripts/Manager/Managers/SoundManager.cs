@@ -9,6 +9,8 @@ using UnityEngine;
 ///   노래에는 페이드 계수(MusicFadeMultiplier, 기본 1)를 한 번 더 곱한다. 암전 로딩(Canvas_FadeLoading)이 열기 동안만 1 → 0으로 줄이고,
 ///   설정 음량(저장값)은 건드리지 않는다. 노래를 멈추거나(StopMusic) 새로 재생하면(PlayMusicScheduled) 계수는 1로 돌아간다.
 ///   앞으로 추가하는 BGM·효과음도 따로 AudioSource를 두지 말고 이 매니저를 거쳐 재생해야 음량이 적용된다.
+/// - 오프셋 측정(12/5): 측정 팝업이 열린 동안 MeasureMusicMultiplier(기본 1)를 0으로 두어 노래 · 미리 듣기 · BGM 소리만 끈다 (재생 위치 유지).
+///   박 소리는 ScheduleSfx로 예약하고, 취소는 CancelScheduledSfx(clip)로 그 클립만 한다. 박 · 입력 비교는 DspTimeAtRealtime(DspClock, 곡 시계와 따로)으로 한다.
 /// - UI 효과음(11/29): 이동(PlayUiMove)·클릭(PlayUiClick). Init에서 Resources로 미리 불러오고(GameConstants.Sound 경로) PlaySfx를 거친다.
 ///   같은 UI 효과음이 GameConstants.Sound.UiSfxMinInterval(unscaled) 안에 다시 오면 무시한다. 매니저가 DontDestroy라 씬이 바뀌어도 끊기지 않는다.
 ///   일시정지(PlayPause) · 결과 랭크 도장(PlayRankBadge) · 곡 끝 FC/AP 연출(PlayClear) · 곡 선택 시작(PlaySongSelectStart) · 다시 하기(PlayRetry, 같은 되감기 소리)도 같이 미리 불러온다 (간격 제한 없음, 부르는 쪽이 한 번만 부른다).
@@ -45,6 +47,9 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     [Range(0f, 1f)] [SerializeField] private float sfxVolume = 1f;
 
     private readonly MusicClock clock = new MusicClock();
+
+    /// <summary>DSP ↔ realtime 변환 (곡 시계와 따로, 늘 실제 시간). 오프셋 측정이 박 시각과 입력 시각을 비교할 때 쓴다</summary>
+    private readonly DspClock dspClock = new DspClock();
 
     private AudioClip uiMoveClip;
     private AudioClip uiClickClip;
@@ -120,7 +125,20 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
         set { musicFadeMultiplier = Mathf.Clamp01(value); ApplyVolumes(); }
     }
 
-    /// <summary>노래 AudioSource의 실제 음량 (확인용) = 메인 × 음악 × 페이드 계수</summary>
+    private float measureMusicMultiplier = 1f;
+
+    /// <summary>
+    /// 오프셋 측정 팝업이 열린 동안 음악을 끄는 계수 (0 ~ 1, 기본 1). 노래 · 곡 미리 듣기 · BGM 음량에 모두 곱한다.
+    /// 재생 위치 · 예약 · 곡 시간은 건드리지 않고 소리만 줄이므로, 1로 돌리면 그 자리에서 이어 들린다. 효과음(박 소리 포함)에는 곱하지 않는다.
+    /// 설정 음량(저장값) · 노래 페이드 계수와 따로이고 저장하지 않는다. 노래를 멈추거나 새로 재생해도 그대로다 (닫을 때 팝업이 1로 돌린다).
+    /// </summary>
+    public float MeasureMusicMultiplier
+    {
+        get => measureMusicMultiplier;
+        set { measureMusicMultiplier = Mathf.Clamp01(value); ApplyVolumes(); }
+    }
+
+    /// <summary>노래 AudioSource의 실제 음량 (확인용) = 메인 × 음악 × 페이드 계수 × 측정 계수</summary>
     public float MusicSourceVolume => musicSource != null ? musicSource.volume : 0f;
 
 #if UNITY_EDITOR
@@ -269,6 +287,8 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
 
         nextSfxIndex = 0;
         nextScheduledSfxIndex = 0;
+        measureMusicMultiplier = 1f;
+        dspClock.Reset(AudioSettings.dspTime, Time.realtimeSinceStartupAsDouble);
         CancelScheduledSfx();
         StopMusic();
         StopPreview(0f);
@@ -287,6 +307,7 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     private void Update()
     {
         clock.Tick(AudioSettings.dspTime, Time.realtimeSinceStartupAsDouble);
+        dspClock.Tick(AudioSettings.dspTime, Time.realtimeSinceStartupAsDouble);
         if (preview.IsActive) ApplyPreview(preview.Tick(Time.unscaledDeltaTime));
         if (bgm.IsActive)
         {
@@ -416,7 +437,7 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
         for (int i = 0; i < bgmSources.Length; i++)
         {
             if (bgmSources[i] != null)
-                bgmSources[i].volume = BgmLoopRules.SourceVolume(masterVolume, musicVolume, GameConstants.Bgm.Volume, 1f, bgm.GetSourceGain(i));
+                bgmSources[i].volume = BgmLoopRules.SourceVolume(masterVolume, musicVolume, GameConstants.Bgm.Volume, measureMusicMultiplier, bgm.GetSourceGain(i));
         }
     }
 
@@ -496,7 +517,7 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
 
     private void ApplyPreviewVolume()
     {
-        if (previewSource != null) previewSource.volume = masterVolume * musicVolume * preview.Volume * GameConstants.SongPreview.Volume;
+        if (previewSource != null) previewSource.volume = masterVolume * musicVolume * preview.Volume * GameConstants.SongPreview.Volume * measureMusicMultiplier;
     }
 
     /// <summary>
@@ -593,6 +614,18 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     {
         return clock.GetSongTimeAtRealtime(realtime);
     }
+
+    /// <summary>
+    /// realtime 시각(입력 이벤트 시각 context.time 등, realtimeSinceStartup 기준)을 DSP 시각으로 바꾼다.
+    /// 곡 시계(MusicClock) · 재생 배율 · 일시정지와 상관없이 실제 시간으로 바꾼다 (DspClock, MusicClock과 같은 보간).
+    /// </summary>
+    public double DspTimeAtRealtime(double realtime)
+    {
+        return dspClock.DspAtRealtime(realtime);
+    }
+
+    /// <summary>지금 DSP 시각 (DspClock으로 보간한 값, 프레임 사이에도 매끄럽게 늘어난다)</summary>
+    public double DspNow => dspClock.DspAtRealtime(Time.realtimeSinceStartupAsDouble);
 
     /// <summary>
     /// 효과음을 재생한다. 효과음 AudioSource를 돌아가며 쓴다.
@@ -832,6 +865,33 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
     }
 
     /// <summary>
+    /// clip을 예약 · 재생 중인 예약 소스만 멈춘다 (다른 곳이 예약한 효과음은 그대로). 오프셋 측정 팝업이 자기 박 소리(자기가 만든 클립)만 취소할 때 쓴다.
+    /// </summary>
+    /// <returns>멈춘 소스 수</returns>
+    public int CancelScheduledSfx(AudioClip clip)
+    {
+        if (clip == null || scheduledSfxSources == null) return 0;
+        int count = 0;
+        foreach (AudioSource source in scheduledSfxSources)
+        {
+            if (source == null || source.clip != clip) continue;
+            if (source.isPlaying) count++;
+            source.Stop();
+        }
+        return count;
+    }
+
+    /// <summary>예약 소스 중 clip을 예약 · 재생 중인 수 (확인용)</summary>
+    public int CountScheduledSfx(AudioClip clip)
+    {
+        if (clip == null || scheduledSfxSources == null) return 0;
+        int count = 0;
+        foreach (AudioSource source in scheduledSfxSources)
+            if (source != null && source.clip == clip && source.isPlaying) count++;
+        return count;
+    }
+
+    /// <summary>
     /// 음원 안 위치(초)를 샘플 위치로 바꾼다. 0 ~ 마지막 샘플로 맞춘다.
     /// </summary>
     public static int ToSamples(AudioClip clip, double positionSeconds)
@@ -847,7 +907,7 @@ public class SoundManager : MonoSingleton<SoundManager>, IGameModule
 
     private void ApplyVolumes()
     {
-        if (musicSource != null) musicSource.volume = masterVolume * musicVolume * musicFadeMultiplier;
+        if (musicSource != null) musicSource.volume = masterVolume * musicVolume * musicFadeMultiplier * measureMusicMultiplier;
         ApplyPreviewVolume();
         ApplyBgmVolume();
 

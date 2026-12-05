@@ -1049,7 +1049,7 @@ public static class GameConstants
         /// 오프셋 측정 기능이 있으면 true. false면 버튼을 끄고(회색 "준비 중") ↑↓ 이동에서 뺀다 (12/1 데모 피드백: 눌러도 아무 일이 없어 고장으로 보임).
         /// 기능을 만들면 이 값만 true로 바꾼다 (라벨은 MeasureOffsetLabel로 돌아간다).
         /// </summary>
-        public const bool MeasureOffsetAvailable = false;
+        public const bool MeasureOffsetAvailable = true;
         public const string MeasureOffsetLabel = "오프셋 측정하기";
         /// <summary>기능이 없을 때 버튼 라벨</summary>
         public const string MeasureOffsetComingSoonLabel = "준비 중";
@@ -1112,6 +1112,197 @@ public static class GameConstants
 
         /// <summary>저장 파일의 창 모드가 목록에 없을 때 쓰는 값 (Player Settings 기본값과 같은 테두리 없는 창)</summary>
         public const FullScreenMode DefaultWindowMode = FullScreenMode.FullScreenWindow;
+    }
+
+    /// <summary>
+    /// 오프셋 측정 팝업 (Popup_OffsetMeasure, 와이어프레임 27_Popup_OffsetMeasure, 기획서 3-7 「오프셋 측정 팝업」).
+    /// 박 · 계산 값(OffsetMeasureRules)과 화면 문구 · 배치를 둔다. 배치는 1920×1080 기준 px이고, y는 패널(880×660) 위에서 아래로 잰 값이다.
+    /// </summary>
+    public static class OffsetMeasure
+    {
+        // ───── 박 · 계산 ─────
+
+        /// <summary>박 빠르기 (BPM). 박 간격 = 60 / Bpm 초</summary>
+        public const double Bpm = 120.0;
+        /// <summary>준비 박 수 (이 동안 입력은 버린다)</summary>
+        public const int ReadyBeats = 4;
+        /// <summary>측정 박 수</summary>
+        public const int MeasureBeats = 20;
+        /// <summary>가장 가까운 박과의 차이가 이보다 크면(±ms) 버린다</summary>
+        public const double DiscardMs = 150.0;
+        /// <summary>유효 입력이 이보다 적으면 실패</summary>
+        public const int MinValidCount = 12;
+        /// <summary>유효 입력의 표준편차가 이보다 크면 실패 (ms). 실제로 써 본 뒤 다시 정한다</summary>
+        public const double MaxStdDevMs = 35.0;
+        /// <summary>마지막 측정 박 뒤 결과로 넘어가기까지 (초)</summary>
+        public const double ResultDelaySeconds = 0.5;
+        /// <summary>측정 시작 → 첫 박 예약까지 여유 (초, 오디오 버퍼보다 길게. SoundManager의 예약 여유 0.1초보다 넉넉히)</summary>
+        public const double StartLeadSeconds = 0.3;
+        /// <summary>박 소리를 미리 예약해 두는 범위 (초). 예약 전용 AudioSource(8개)를 다 쓰지 않게 조금씩 앞서 예약한다</summary>
+        public const double ScheduleAheadSeconds = 1.0;
+        /// <summary>권장값 반올림 단위 (ms) = 판정 오프셋 단위</summary>
+        public const int RoundStepMs = Settings.OffsetStepMs;
+
+        // ───── 오차 막대 ─────
+
+        /// <summary>막대 끝 (±ms)</summary>
+        public const double BarRangeMs = 150.0;
+        /// <summary>가운데 옅은 초록 칸 (±ms, 정확)</summary>
+        public const double BarGoodZoneMs = 20.0;
+        /// <summary>눈금 간격 (ms)</summary>
+        public const double BarTickMs = 50.0;
+        /// <summary>막대 크기 (x 640~1280)</summary>
+        public const float BarWidth = 640f;
+        public const float BarHeight = 28f;
+        /// <summary>점 지름 · 마지막 점 지름 · 마지막 점 흰 테두리 두께</summary>
+        public const float BarDotSize = 12f;
+        public const float BarLastDotSize = 16f;
+        public const float BarLastDotBorder = 3f;
+        /// <summary>오래된 점: 최근 몇 개까지 진하게 두고, 그보다 오래된 점의 알파</summary>
+        public const int BarRecentDotCount = 6;
+        public const float BarOldDotAlpha = 0.35f;
+        /// <summary>결과 화면 점 알파</summary>
+        public const float BarResultDotAlpha = 0.85f;
+        /// <summary>점을 미리 만들어 두는 수 (측정 박 수의 두 배, 넘치면 오래된 점부터 다시 쓴다)</summary>
+        public const int BarDotPoolSize = MeasureBeats * 2;
+
+        // ───── 가운데 시계 ─────
+
+        /// <summary>시계 그림 크기 (Progress_Track · Arc · Hand, 인게임 진행 시계 이미지 재사용)</summary>
+        public const float ClockSize = 200f;
+        /// <summary>둘레 점이 놓이는 반지름 · 점 지름</summary>
+        public const float ClockDotRadius = 118f;
+        public const float ClockDotSize = 10f;
+        /// <summary>준비 점 지름 (12 · 3 · 6 · 9시)</summary>
+        public const float ReadyDotSize = 14f;
+        /// <summary>바늘 크기 (인게임 진행 시계와 같은 비율)</summary>
+        public const float ClockHandWidth = 6f;
+        public const float ClockHandHeight = 76f;
+        /// <summary>바늘 회전 축 (아래에서 3px, 인게임 Img_ProgressHand와 같음) · 바늘 축 지름</summary>
+        public const float ClockHandPivotY = 3f / 76f;
+        public const float ClockHandCapSize = 16f;
+
+        // ───── 배치 (패널 위에서 아래로 y, 왼쪽에서 x) ─────
+
+        /// <summary>본문 상자 위 · 안내 / 측정 / 결과 상자 아래</summary>
+        public const float CardTop = 110f;
+        public const float GuideCardBottom = 465f;
+        public const float MeasureCardBottom = 550f;
+        public const float ResultCardBottom = 545f;
+        /// <summary>버튼 줄 가운데 (안내 · 결과)</summary>
+        public const float GuideButtonsY = 525f;
+        public const float ResultButtonsY = 600f;
+        /// <summary>시계 가운데 (안내 = 왼쪽, 준비 · 측정 = 가운데)</summary>
+        public static readonly Vector2 GuideClockCenter = new Vector2(240f, 245f);
+        public static readonly Vector2 MeasureClockCenter = new Vector2(440f, 290f);
+        /// <summary>준비 시계 가운데 (위 두 줄 문구와 12시 점이 겹치지 않게 측정보다 조금 아래)</summary>
+        public static readonly Vector2 ReadyClockCenter = new Vector2(440f, 315f);
+        /// <summary>시계 가운데 글자 y (시계 가운데 기준, 위 +): 준비 "준비" · "READY" / 측정 누른 횟수 · "/ 20" (바늘 아래)</summary>
+        public const float ClockCenterTextReadyY = 8f;
+        public const float ClockSubTextReadyY = -20f;
+        public const float ClockCenterTextMeasureY = -40f;
+        public const float ClockSubTextMeasureY = -66f;
+        /// <summary>막대 가운데 y (측정 · 결과)</summary>
+        public const float MeasureBarY = 470f;
+        public const float ResultBarY = 350f;
+        /// <summary>버튼 크기 · 간격</summary>
+        public const float ButtonWidth = 180f;
+        public const float ButtonSpacing = 30f;
+        /// <summary>버튼 테두리 자식 이름 (Popup_Confirm 버튼과 같은 틀)</summary>
+        public const string ButtonBorderName = "Img_Border";
+        /// <summary>결과 큰 숫자 (Bold 58) · 실패 제목 글자 크기</summary>
+        public const float ResultValueFontSize = 58f;
+        public const float ResultFailTitleFontSize = 40f;
+
+        // ───── 문구 (와이어프레임 README 그대로) ─────
+
+        public const string Title = "오프셋 측정";
+        public const string TitleEn = "OFFSET";
+
+        public const string GuideHeading = "메트로놈 박에 맞춰 키를 눌러 주세요";
+        public const string GuideLine = "화면은 박자를 알려 주지 않아요. 소리만 듣고 누르세요.\n플레이할 때 쓰는 이어폰 · 스피커 그대로 측정하세요.";
+        public const string GuideKeysLabel = "누르는 키";
+        public const string GuideKeysOr = "또는";
+        /// <summary>{0} 준비 박 · {1} 측정 박 · {2} BPM · {3} 약 초</summary>
+        public const string GuideSummaryFormat = "준비 {0}박 + 측정 {1}박 · {2} BPM · 약 {3}초";
+        public const string GuideCurrentOffsetLabel = "지금 판정 오프셋";
+        public const string GuideMusicNotice = "측정하는 동안 다른 음악은 멈춥니다";
+        /// <summary>효과음(또는 메인) 음량이 0일 때 한 줄 (디자인에 없던 문구)</summary>
+        public const string GuideSfxMutedWarning = "효과음 음량이 0이라 박이 들리지 않습니다";
+        /// <summary>안내 왼쪽 음표 (소리로 맞춘다는 뜻)</summary>
+        public const string GuideNotes = "♪ ♪ ♪ ♪";
+
+        public const string ReadyHeading = "박을 들어 보세요";
+        public const string ReadySub = "아직 누르지 않아도 됩니다";
+        public const string ReadyCenter = "준비";
+        public const string ReadyCenterEn = "READY";
+        /// <summary>{0} 지난 준비 박 · {1} 준비 박 수</summary>
+        public const string ReadyCountFormat = "{0} / {1}";
+
+        public const string MeasureHeading = "박에 맞춰 누르세요";
+        /// <summary>시계 가운데 아래 "/ 20"</summary>
+        public const string MeasureTotalFormat = "/ {0}";
+
+        public const string BarFast = "빠름";
+        public const string BarFastEn = "FAST";
+        public const string BarSlow = "느림";
+        public const string BarSlowEn = "SLOW";
+        public const string BarZero = "0";
+        /// <summary>중앙값 표시 (보라 삼각)</summary>
+        public const string MedianMark = "▼";
+
+        public const string ResultHeading = "측정 결과";
+        /// <summary>권장값 · 지금 값 표시: 양수 "+10ms", 0 "±0ms", 음수 "-10ms"</summary>
+        public const string ValuePositiveFormat = "+{0}ms";
+        public const string ValueZeroText = "±0ms";
+        public const string ValueNegativeFormat = "-{0}ms";
+        /// <summary>{0} 중앙값(반올림 전, 정수 ms) · {1} 권장값 표시</summary>
+        public const string ResultLateFormat = "대체로 {0}ms 늦게 눌렀어요  →  판정 오프셋 {1} 권장";
+        public const string ResultEarlyFormat = "대체로 {0}ms 빠르게 눌렀어요  →  판정 오프셋 {1} 권장";
+        /// <summary>중앙값이 0ms로 반올림될 때 (디자인에 없던 문구)</summary>
+        public const string ResultOnBeatFormat = "대체로 박에 맞춰 눌렀어요  →  판정 오프셋 {0} 권장";
+        public const string ResultNowLabel = "지금";
+        public const string ResultAfterLabel = "적용하면";
+        public const string ResultArrow = "→";
+        /// <summary>{0} 유효 · {1} 누른 횟수 · {2} 버림 기준 ms · {3} 버린 개수</summary>
+        public const string ResultValidExcludedFormat = "유효 입력 {0} / {1} (박에서 {2}ms 넘게 벗어난 {3}개 제외)";
+        /// <summary>버린 입력이 없을 때 (같음 화면도 이 줄)</summary>
+        public const string ResultValidFormat = "유효 입력 {0} / {1}";
+        public const string ResultSameMessage = "지금 설정이 맞습니다";
+        public const string ResultSameDetail = "측정값이 지금 판정 오프셋과 같아요. 바꿀 필요가 없습니다.";
+        public const string ResultFailTitle = "다시 측정해 주세요";
+        public const string ResultFailMessage = "누른 타이밍이 고르지 않아 값을 정할 수 없어요";
+        /// <summary>{0} 유효 · {1} 누른 횟수 · {2} 표준편차(정수 ms)</summary>
+        public const string ResultFailDetailFormat = "유효 입력 {0} / {1} · 흩어짐 ±{2}ms";
+        public const string ResultFailTip = "박 소리를 들으며 같은 손가락으로 일정하게 눌러 보세요";
+
+        public const string ButtonCancel = "취소";
+        public const string ButtonStart = "측정 시작";
+        public const string ButtonStartEn = "START";
+        public const string ButtonRetry = "다시 측정";
+        public const string ButtonRetryEn = "RETRY";
+        public const string ButtonApply = "적용";
+        public const string ButtonApplyEn = "APPLY";
+        public const string ButtonOk = "확인";
+        public const string ButtonOkEn = "OK";
+        /// <summary>강조 버튼 라벨 = 한글 + 작은 영문 (TMP 서식)</summary>
+        public const string ButtonEnFormat = "{0}  <size=55%><cspace=0.2em>{1}</cspace></size>";
+
+        /// <summary>키 안내 (Enter 시작 · Esc 닫기 / Esc 취소 / 키 누르기 · Esc 취소)</summary>
+        public const string KeyStart = "시작";
+        public const string KeyClose = "닫기";
+        public const string KeyCancel = "취소";
+        public const string KeyTap = "누르기";
+        /// <summary>키 안내 칩 안 라인 키 사이 · 라인 키와 Space 사이</summary>
+        public const string KeyJoin = " ";
+        public const string KeySpaceJoin = " · ";
+        /// <summary>키 안내 항목 ID (KeyGuideBar.SetVisible)</summary>
+        public const string KeyStartId = "measure_start";
+        public const string KeyCloseId = "measure_close";
+        public const string KeyCancelId = "measure_cancel";
+        public const string KeyTapId = "measure_tap";
+        /// <summary>바인딩을 못 읽었을 때 키 이름 (A · S · ; · ' · Space)</summary>
+        public static readonly string[] TapKeyFallbacks = { "A", "S", ";", "'", "Space" };
     }
 
     /// <summary>화면 프레임 설정 (FrameRateRules)</summary>

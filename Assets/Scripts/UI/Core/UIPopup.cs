@@ -82,6 +82,11 @@ public abstract class UIPopup : UIBase, IPointerClickHandler
     }
 
     /// <summary>
+    /// 선택을 비워 둬야 하는 동안 true (예: 오프셋 측정 중). 맨 위 팝업이 true면 UISelectionKeeper가 선택을 되돌리지 않는다.
+    /// </summary>
+    public virtual bool KeepsSelectionEmpty => false;
+
+    /// <summary>
     /// ESC가 왔을 때 할 일. 기본은 닫기. 팝업마다 바꾼다 (Popup_Confirm: 취소, Popup_Pause: 계속).
     /// </summary>
     public virtual void OnCancelRequested()

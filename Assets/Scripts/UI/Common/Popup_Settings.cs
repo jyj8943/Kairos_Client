@@ -16,7 +16,7 @@ using UnityEngine.UI;
 /// - 화면 탭: 창 모드·해상도 드롭다운을 바꾸는 즉시 ApplyScreen()으로 Screen.SetResolution을 부른다. 열 때 지금 화면(Screen.width·height·fullScreenMode)으로 맞춘다.
 ///   창 모드에서는 모니터보다 큰 해상도를 목록에서 뺀다. 에디터 Game 뷰에서는 SetResolution이 적용되지 않아 로그만 남는다 (실제 확인은 빌드).
 /// - 게임 탭: 판정 오프셋 줄은 GameManager.Settings.OffsetMs를 읽고 쓴다 (열 때 그 값으로 다시 맞춘다). 인게임은 판이 시작될 때 한 번 읽는다.
-///   TODO(설정 기능): 오프셋 측정 (4주차).
+///   [오프셋 측정하기](12/5)는 설정 창 위에 오프셋 측정 팝업(Popup_OffsetMeasure, 와이어프레임 27)을 연다. [적용]하면 같은 OffsetMs에 넣고 줄 표시를 바로 바꾼다.
 ///   맨 아래 크레딧 줄(Btn_Credits "크레딧 보기")은 설정 창 위에 크레딧 팝업(Popup_Credits)을 연다 (12/1, 와이어프레임 23_Popup_Credits). ↑↓ 순서: 판정 오프셋 → 오프셋 측정 → 크레딧.
 /// - 보여주는 값은 SettingsViewState(임시)에 모아 둔다.
 /// - 저장: 닫을 때(닫기 버튼·ESC) GameManager.PlayerData.Save()가 지금 음량·오프셋·화면을 PlayerData.json에 쓴다 (안내 문구의 "자동 저장").
@@ -602,11 +602,16 @@ public class Popup_Settings : UIPopup
         measureOffsetButton.navigation = new Navigation { mode = Navigation.Mode.None };
     }
 
-    /// <summary>오프셋 측정 (TODO(설정 기능): 측정 창). 기능이 없으면(버튼 꺼짐) 아무 일도 하지 않는다</summary>
+    /// <summary>
+    /// 오프셋 측정하기 (Enter · 클릭): 설정 창 위에 오프셋 측정 팝업(Popup_OffsetMeasure)을 연다. [적용]하면 오프셋 줄 표시를 바로 바꾼다 (RefreshOffset).
+    /// 클릭 소리는 버튼의 UIButtonSound, 닫으면 선택이 이 버튼으로 돌아온다. 기능이 없으면(버튼 꺼짐) 아무 일도 하지 않는다.
+    /// </summary>
     private void OnClickMeasureOffset()
     {
         if (!IsMeasureOffsetAvailable || !measureOffsetButton.interactable) return;
+        if (!IsOpen || !UIManager.HasInstance || GameManager.UI.TopPopup != this) return;
         Debug.Log("[Popup_Settings] 오프셋 측정하기", this);
+        GameManager.UI.OpenOffsetMeasure(RefreshOffset);
     }
 
     /// <summary>크레딧 보기 (Enter · 클릭): 설정 창 위에 크레딧 팝업을 연다. 클릭 소리는 버튼의 UIButtonSound, 닫으면 선택이 이 버튼으로 돌아온다</summary>
