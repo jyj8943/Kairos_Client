@@ -5,7 +5,7 @@ using UnityEngine;
 /// 인게임 마디선 표시 (기획서 3-4 마디선). InGameScene.unity의 "Gear/MeasureLines"(Notes 바로 앞 형제)에 붙이고,
 /// InGameScene이 NoteLayer.Init 다음에 Init()을 호출한 뒤 매 프레임 NoteLayer와 같은 곡 시간으로 Refresh()를 부른다.
 /// - 4박(한 마디)마다 레인 전체 폭의 얇은 흰 가로선 (MeasureLine 프리팹, SpriteRenderer, sortingOrder 1).
-///   레인 배경(0) 위, 라인 빛남(2)·노트(3)·판정선(4)·키 칸(6~) 아래에 그린다. 판정·점수·콤보와 상관없고 끌 수 없다.
+///   레인 배경 위, 라인 빛남 · 판정선 · 노트 · 키 칸 아래에 그린다 (GameConstants.InGameSort). 판정·점수·콤보와 상관없고 끌 수 없다.
 /// - 선 y = 판정선 y + (스크롤 거리(마디 시각) − 스크롤 거리(곡 시간)) × NoteLayer.ScrollSpeed.
 ///   노트와 같은 ScrollMap·낙하 속도·판정선을 그대로 쓰므로 배속을 바꾸거나 일시정지·재개해도 노트와 똑같이 움직인다.
 ///   선의 세로 중심이 이 y다 (노트 기준점과 같다).

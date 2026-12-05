@@ -295,7 +295,7 @@ public class InGameStartPlayTests
         float px = gear.UnitsPerReferencePx;
         Assert.AreEqual(gear.LaneWidth * GameConstants.Editor.LaneCount, line.size.x, 1e-4f, S + "폭 = 기어 폭");
         Assert.AreEqual(GameConstants.Play.JudgeLineThicknessPx * px, line.size.y, 1e-4f, S + "두께 = JudgeLineThicknessPx");
-        Assert.AreEqual(3, line.sortingOrder, S + "판정선 3: 라인 빛(2) 위, 노트 빛(4)·노트(7)·판정 이펙트(9)보다 뒤 (11/20 순서표)");
+        Assert.AreEqual(3, line.sortingOrder, S + "판정선 3: 라인 빛 위, 판정선 마름모 · 펄스 링 · 노트 빛 · 노트 · 판정 이펙트보다 뒤 (GameConstants.InGameSort)");
         Assert.AreEqual(GameConstants.InGameSort.JudgeLine, line.sortingOrder, S + "InGameSort.JudgeLine");
         Assert.Less(line.sortingOrder, GameConstants.InGameSort.NoteGlow, S + "판정선 < 노트 빛");
         Assert.Less(GameConstants.InGameSort.NoteShine, GameConstants.InGameSort.HitFx, S + "판정 이펙트는 노트 위");

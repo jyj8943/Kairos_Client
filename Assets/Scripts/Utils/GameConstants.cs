@@ -23,7 +23,7 @@ public static class GameConstants
     }
 
     /// <summary>
-    /// 인게임 기어(SpriteRenderer 월드 오브젝트) 그리는 순서 (sortingOrder, 11/20). 같은 순서 안에서 겹치는 것이 없게 한 칸씩 나눈다.
+    /// 인게임 기어(SpriteRenderer 월드 오브젝트) 그리는 순서 (sortingOrder, 11/20 · 12/5 판정선 마름모 · 펄스 링을 판정선과 노트 빛 사이에 넣고 뒤를 2씩 올림). 같은 순서 안에서 겹치는 것이 없게 한 칸씩 나눈다.
     /// 기어 위 판정 글자·콤보는 Screen Space Overlay Canvas(Canvas_InGame)라 이 값과 상관없이 항상 위다.
     /// </summary>
     public static class InGameSort
@@ -33,34 +33,36 @@ public static class GameConstants
         public const int Lines = 1;
         public const int LaneGlow = 2;
         public const int JudgeLine = 3;
-        /// <summary>메트로놈 펄스 흰 테두리 마름모 (판정선 마름모 위, 기어 바깥이라 노트 빛과 겹치지 않는다)</summary>
-        public const int JudgeDiamondPulseRing = 4;
+        /// <summary>판정선 양옆 마름모 Gear_JudgeDiamond (판정선 위, 노트 빛 아래. 기어 바깥이지만 바깥 라인 노트 빛 · 롱노트 몸통과 x가 조금 겹쳐 노트보다 뒤에 둔다)</summary>
+        public const int JudgeDiamond = 4;
+        /// <summary>메트로놈 펄스 흰 테두리 마름모 (판정선 마름모 위, 노트 빛 아래)</summary>
+        public const int JudgeDiamondPulseRing = 5;
         /// <summary>숏노트 · 롱노트 머리 뒤 빛</summary>
-        public const int NoteGlow = 4;
+        public const int NoteGlow = 6;
         /// <summary>롱노트 몸통 (반투명)</summary>
-        public const int LongNoteBody = 5;
+        public const int LongNoteBody = 7;
         /// <summary>롱노트 몸통 가운데 흰 선</summary>
-        public const int LongNoteCenterLine = 6;
+        public const int LongNoteCenterLine = 8;
         /// <summary>숏노트 · 롱노트 머리 · 꼬리 본체</summary>
-        public const int Note = 7;
+        public const int Note = 9;
         /// <summary>숏노트 · 롱노트 머리 광택</summary>
-        public const int NoteShine = 8;
+        public const int NoteShine = 10;
         /// <summary>판정 이펙트 (판정선·노트 위)</summary>
-        public const int HitFx = 9;
+        public const int HitFx = 11;
         /// <summary>키 칸 받침 Key_Plate (12/3 리디자인, 노트·판정 이펙트 위)</summary>
-        public const int KeyPlate = 10;
+        public const int KeyPlate = 12;
         /// <summary>받침 위 라인 사이 칸막이</summary>
-        public const int KeyPlateDivider = 11;
+        public const int KeyPlateDivider = 13;
         /// <summary>키 칸 Key_Slot (평소 #16131F, 누르면 라인 색)</summary>
-        public const int KeyCell = 12;
+        public const int KeyCell = 14;
         /// <summary>누를 때 겹치는 흰 그라데이션 Key_SlotShine</summary>
-        public const int KeySlotShine = 13;
+        public const int KeySlotShine = 15;
         /// <summary>키 칸 테두리 Key_SlotFrame</summary>
-        public const int KeyCellFrame = 14;
+        public const int KeyCellFrame = 16;
         /// <summary>키 칸 마름모 (Key_DiamondLine · Key_Diamond) · 키 이름 글자판 Key_LabelPlate (서로 겹치지 않는다)</summary>
-        public const int KeyDiamond = 15;
+        public const int KeyDiamond = 17;
         /// <summary>키 이름 글자 (TMP, 글자판 위)</summary>
-        public const int KeyLabel = 16;
+        public const int KeyLabel = 18;
     }
 
     /// <summary>

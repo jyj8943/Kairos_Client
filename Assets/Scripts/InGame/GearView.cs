@@ -452,7 +452,7 @@ public class GearView : MonoBehaviour
                 mark.transform.localPosition = new Vector3(sign * diamondX, JudgeLineY, 0f);
                 float scale = DiamondScale(diamond, GameConstants.Play.GearJudgeDiamondSourceHalfDiagonalPx, GameConstants.Play.GearJudgeDiamondHalfDiagonalPx);
                 mark.transform.localScale = new Vector3(scale, scale, 1f);
-                mark.sortingOrder = GameConstants.InGameSort.JudgeLine;
+                mark.sortingOrder = GameConstants.InGameSort.JudgeDiamond;
             }
         }
     }

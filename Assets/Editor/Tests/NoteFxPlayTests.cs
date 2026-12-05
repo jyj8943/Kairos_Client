@@ -193,6 +193,16 @@ public class NoteFxPlayTests
             else Assert.AreEqual(orders[key], r.sortingOrder, S + key + " 같은 종류는 같은 순서");
         }
         Assert.AreEqual(GameConstants.InGameSort.JudgeLine, orders["JudgeLine"], S + "판정선 3");
+        // 판정선 양옆 마름모 · 펄스 링 (12/5): 판정선 < 마름모 < 펄스 링 < 노트 빛 (판정선에 가리지 않고, 노트에는 가린다)
+        for (int side = 0; side < 2; side++)
+        {
+            Assert.AreEqual(GameConstants.InGameSort.JudgeDiamond, gear.GetJudgeDiamond(side).sortingOrder, $"{S}판정선 마름모 {side}");
+            Assert.AreEqual(GameConstants.InGameSort.JudgeDiamondPulseRing, gear.GetJudgeDiamondRing(side).sortingOrder, $"{S}펄스 링 {side}");
+        }
+        Assert.Less(orders["JudgeLine"], gear.GetJudgeDiamond(0).sortingOrder, S + "판정선 < 마름모");
+        Assert.Less(gear.GetJudgeDiamond(0).sortingOrder, gear.GetJudgeDiamondRing(0).sortingOrder, S + "마름모 < 펄스 링");
+        Assert.Less(gear.GetJudgeDiamondRing(0).sortingOrder, orders["Note/Glow"], S + "펄스 링 < 노트 빛");
+        Assert.Less(gear.GetJudgeDiamondRing(0).sortingOrder, orders["LongNote/Body"], S + "펄스 링 < 롱노트 몸통");
         Assert.AreEqual(GameConstants.InGameSort.NoteGlow, orders["Note/Glow"], S + "Note/Glow");
         Assert.AreEqual(GameConstants.InGameSort.Note, orders["Note/Note"], S + "Note/Note");
         Assert.AreEqual(GameConstants.InGameSort.NoteShine, orders["Note/Shine"], S + "Note/Shine");
