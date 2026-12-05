@@ -350,7 +350,7 @@ public class UIManager : MonoSingleton<UIManager>, IGameModule
     /// 공용 오프셋 측정 팝업을 연다 (설정 창 게임 탭의 [오프셋 측정하기]). 설정 창 위에 한 겹 더 뜨고, 닫으면 설정 창의 이전 선택으로 돌아간다.
     /// </summary>
     /// <param name="onApplied">[적용]으로 판정 오프셋을 바꾼 뒤 부를 일 (설정 창 오프셋 줄 표시 갱신)</param>
-    /// <returns>열었으면 true. 팝업이 없거나 이미 열려 있으면 false</returns>
+    /// <returns>열었으면 true. 팝업이 없거나 이미 열려 있거나 인게임이면 false</returns>
     public bool OpenOffsetMeasure(Action onApplied)
     {
         Popup_OffsetMeasure popup = Get<Popup_OffsetMeasure>();
@@ -361,8 +361,7 @@ public class UIManager : MonoSingleton<UIManager>, IGameModule
         }
         if (popup.IsOpen) return false;
 
-        popup.Show(onApplied);
-        return true;
+        return popup.Show(onApplied);
     }
 
     // ───── ESC ─────

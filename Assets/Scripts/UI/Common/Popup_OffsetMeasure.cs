@@ -22,7 +22,7 @@ using UnityEngine.UI;
 /// - 준비 · 측정 중에는 버튼 줄을 숨기고 닫기 버튼도 끄고 EventSystem 선택을 비운다 (Enter = Submit을 받을 곳이 없다). 박마다 화면이 빛나거나 커지지 않는다 (준비 점 4개만 예외).
 /// - ESC(UIManager → OnCancelRequested): 안내 · 결과 = 닫기, 준비 · 측정 = 박 소리를 취소하고 안내로.
 /// - [적용]: 설정 창 오프셋 값을 바꾸는 것과 같은 경로(GameManager.Settings.OffsetMs)로 넣고 설정 창 줄 표시를 바로 바꾼다 (적용 콜백).
-///   인게임 일시정지에서 연 경우 설정 창을 닫을 때 InGameScene이 지금처럼 재시작을 묻는다.
+/// - 인게임(일시정지 메뉴 → 설정)에서는 열지 않는다 (OffsetMeasureRules.IsBlockedScene). 설정 창이 버튼을 끄고, 다른 경로로 열려도 Show가 거절 · 열린 채 인게임이면 바로 닫고 경고 로그.
 /// - 다른 소리: 열린 동안 SoundManager.MeasureMusicMultiplier = 0 (노래 · 미리 듣기 · BGM 소리만 끄고 재생 위치는 그대로), 닫을 때 1. 박 소리는 효과음 음량을 따른다.
 /// - 닫으면 UIPopup이 이전 선택(설정 창 [오프셋 측정하기])으로 되돌린다. 열린 동안은 맨 위 팝업이라 뒤 설정 창의 Tab은 동작하지 않는다.
 /// - 색은 UIThemeColor 역할(고정 글자 · 상자)과 UITheme 값(측정 색 · 판정 FAST/SLOW 색 · 버튼)으로 칠한다. 씬 · 프리팹에 색을 남기지 않는다.
@@ -234,9 +234,15 @@ public class Popup_OffsetMeasure : UIPopup
     /// 연다 (UIManager.OpenOffsetMeasure). 안내 화면으로 시작하고 [측정 시작]을 선택한다. 음악은 끄고(위치 유지) 박 입력 구독을 켠다.
     /// </summary>
     /// <param name="applied">[적용] 뒤 부를 일 (설정 창 오프셋 줄 표시 갱신)</param>
-    public void Show(Action applied)
+    /// <returns>열었으면 true. 이미 열려 있거나 인게임이면 false (인게임은 경고 로그)</returns>
+    public bool Show(Action applied)
     {
-        if (IsOpen) return;
+        if (IsOpen) return false;
+        if (IsBlockedNow)
+        {
+            Debug.LogWarning($"{LogPrefix} 인게임에서는 오프셋 측정을 열지 않습니다 (지금 씬 {CurrentSceneName}). 곡 선택 · 타이틀의 설정에서 측정합니다.", this);
+            return false;
+        }
 
         onApplied = applied;
         flow.Open();
@@ -246,7 +252,15 @@ public class Popup_OffsetMeasure : UIPopup
         ShowState();
         Debug.Log($"{LogPrefix} 열림: 지금 판정 오프셋 {CurrentOffsetMs:+0;-0;0}ms, 효과음 음량 {EffectiveSfxVolume:0.##}, " +
                   $"곡 시간 {(SoundManager.HasInstance ? GameManager.Sound.SongTime : 0):0.###}초 (노래 일시정지 {(SoundManager.HasInstance && GameManager.Sound.IsMusicPaused)})", this);
+        return true;
     }
+
+    /// <summary>지금 씬 이름 (씬 진입점의 씬, 없으면 null)</summary>
+    private static string CurrentSceneName =>
+        GameSceneManager.HasInstance && GameManager.Scene.Current != null ? GameManager.Scene.Current.gameObject.scene.name : null;
+
+    /// <summary>지금 씬에서 오프셋 측정을 막으면 true (인게임, OffsetMeasureRules.IsBlockedScene). 설정 창도 이 값으로 버튼을 끈다</summary>
+    public static bool IsBlockedNow => OffsetMeasureRules.IsBlockedScene(CurrentSceneName);
 
     /// <summary>
     /// 닫는다 (닫기 × · [취소] · [확인] · [적용] · ESC). 예약한 박 소리를 취소하고 음악을 되돌리고 입력 구독을 끊는다.
@@ -301,7 +315,15 @@ public class Popup_OffsetMeasure : UIPopup
 
     private void Update()
     {
-        if (!IsOpen || !flow.IsRunning || !SoundManager.HasInstance) return;
+        if (!IsOpen) return;
+        if (IsBlockedNow)
+        {
+            // 다른 경로로 인게임에서 열려 있으면 바로 닫는다
+            Debug.LogWarning($"{LogPrefix} 인게임에서 열려 있어 바로 닫습니다 (지금 씬 {CurrentSceneName}).", this);
+            Close();
+            return;
+        }
+        if (!flow.IsRunning || !SoundManager.HasInstance) return;
 
         double dspNow = GameManager.Sound.DspNow;
         if (flow.Tick(dspNow))

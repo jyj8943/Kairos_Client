@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 using static PlayTestUtil;
 
 /// <summary>
@@ -17,8 +18,10 @@ using static PlayTestUtil;
 /// - [3 측정 · 적용] 가짜 입력(측정 박 + 40ms 안팎)으로 20박 + 실제 Space 한 번 → 결과 적용(+40ms) · 배치 · 넘침 → [적용] Enter →
 ///   설정 값 · 설정 창 줄 · 선택 복귀 · 음악 계수 1
 /// - [4 같음 · 실패 화면] 상태 기계에 바로 입력을 넣어 같음 · 실패 화면 배치 · 넘침 (박 소리 없이)
-/// - [5 일시정지] 인게임 일시정지 → 설정 → 측정 열기 · 준비 · ESC · 닫기: 곡 시간 · 일시정지 그대로, 노래 음량 0 → 원래대로.
-///   빠른 결과로 [적용]하면 설정 창을 닫을 때 재시작 확인이 뜬다 (취소하면 일시정지 메뉴)
+/// - [5 인게임 막음] 인게임 일시정지 → 설정 게임 탭: 측정 버튼 꺼짐 · "게임 중 측정 불가" · 설명 바꿔 끼움 · ↓ 판정 오프셋 → 크레딧,
+///   올림 · 클릭 · Enter 반응 · 소리 없음, OpenOffsetMeasure 거절 · 우회로 열려도 바로 닫힘 (경고 로그), 판정 오프셋 ▶ → 설정 닫기 → 재시작 확인 → 취소 = 일시정지
+/// - [6 곡 선택에서 다시] 인게임에서 연 뒤 곡 선택에서 다시 열면 켜짐 · 평소 문구 (열 때마다 판단)
+/// - 타이틀에서 연 측정 줄도 [1 안내]에서 같은 표로 확인한다
 /// PlayerData.json은 [PlayerDataGuard]가 되돌리고, 메모리의 판정 오프셋은 끝에 처음 값으로 되돌린다.
 /// </summary>
 [PlayerDataGuard]
@@ -33,6 +36,9 @@ public class OffsetMeasurePlayTests
     private InputSettings.BackgroundBehavior savedBackground;
     private int savedOffset;
     private readonly StringBuilder layoutTable = new StringBuilder();
+    private readonly StringBuilder rowTable = new StringBuilder("| 연 곳 | 측정 버튼 | 버튼 라벨 | 설명 줄 | ↓ 이동 순서 | 넘침 · 겹침 |\n|---|---|---|---|---|---|\n");
+    private float descFontSize = -1f;
+    private Color descColor;
 
     [UnitySetUp]
     public IEnumerator SetUp()
@@ -58,7 +64,7 @@ public class OffsetMeasurePlayTests
     }
 
     [UnityTest]
-    public IEnumerator OffsetMeasure_GuideEscMeasureApply_SameFail_Paused()
+    public IEnumerator OffsetMeasure_GuideEscMeasureApply_SameFail_InGameBlocked()
     {
         yield return LoadAndWait(GameConstants.Scenes.Title);
         yield return WaitRealtime(0.2f);
@@ -70,9 +76,10 @@ public class OffsetMeasurePlayTests
         yield return EscPath();
         yield return MeasureAndApply();
         yield return SameAndFailScreens();
-        yield return Paused();
+        yield return InGameBlocked();
 
         Debug.Log($"{Log} 배치 표\n{layoutTable}");
+        Debug.Log($"{Log} 설정 창 오프셋 측정 줄\n{rowTable}");
     }
 
     // ───── 1 ─────
@@ -86,6 +93,7 @@ public class OffsetMeasurePlayTests
         yield return WaitRealtime(GameConstants.UI.TransitionSeconds + 0.05f);
         while (settings.CurrentTab != SettingsTab.Game) settings.ShowNextTab();
         yield return null;
+        MeasureRow(settings, "타이틀", true, S);
 
         EventSystem es = EventSystem.current;
         Assert.IsTrue(settings.MeasureOffsetButton.interactable, S + "버튼 켜짐");
@@ -282,9 +290,9 @@ public class OffsetMeasurePlayTests
 
     // ───── 5 ─────
 
-    private IEnumerator Paused()
+    private IEnumerator InGameBlocked()
     {
-        const string S = "[5 일시정지] ";
+        const string S = "[5 인게임 막음] ";
         InGameScene.IgnoreFocusPauseForTests = true;
         yield return LoadAndWait(GameConstants.Scenes.InGame, CreateTestPlayEntry());
         yield return WaitUntil(() =>
@@ -295,46 +303,57 @@ public class OffsetMeasurePlayTests
         yield return WaitRealtime(0.3f);
         InGameScene scene = Object.FindFirstObjectByType<InGameScene>();
         SoundManager sound = GameManager.Sound;
-        Assert.AreEqual(40, Get<int>(scene, "appliedOffsetMs"), S + "이번 판 오프셋 +40");
+        EventSystem es = EventSystem.current;
 
         scene.OnBack();
         yield return null;
         Assert.IsTrue(GameManager.UI.TopPopup is Popup_Pause, S + "일시정지");
         double songTime = sound.SongTime;
-        float musicVolume = sound.MusicSourceVolume;
-        Assert.IsTrue(sound.IsMusicPaused, S + "노래 일시정지");
 
-        Assert.IsTrue(GameManager.UI.OpenSettings(), S + "설정 창");
-        yield return null;
         Popup_Settings settings = GameManager.UI.Get<Popup_Settings>();
-        Popup_OffsetMeasure popup = GameManager.UI.Get<Popup_OffsetMeasure>();
-        Assert.IsTrue(GameManager.UI.OpenOffsetMeasure(() => Call(settings, "RefreshOffset")), S + "측정 열기");
-        yield return null;
-        Assert.AreEqual(0f, sound.MusicSourceVolume, 1e-4, S + "노래 음량 0");
-        Submit(EventSystem.current);
-        yield return null;
-        Assert.AreEqual(OffsetMeasureState.Ready, popup.State, S + "준비");
-        yield return WaitRealtime(1.2f);
-        Assert.AreEqual(songTime, sound.SongTime, 1e-9, S + "측정 중 곡 시간 그대로");
-        yield return Tap(Key.Escape);
-        Assert.AreEqual(OffsetMeasureState.Guide, popup.State, S + "ESC → 안내");
-        yield return Tap(Key.Escape);
-        Assert.IsFalse(popup.IsOpen, S + "ESC → 닫기");
-        Assert.AreEqual(songTime, sound.SongTime, 1e-9, S + "닫은 뒤 곡 시간 그대로");
-        Assert.IsTrue(sound.IsMusicPaused, S + "여전히 일시정지");
-        Assert.AreEqual(musicVolume, sound.MusicSourceVolume, 1e-4, S + "노래 음량 원래대로");
-        Assert.AreEqual(1f, sound.MusicFadeMultiplier, S + "노래 페이드 계수는 건드리지 않음");
-        Debug.Log($"{Log} 일시정지 중 열고 닫기: 곡 시간 {songTime:0.####} → {sound.SongTime:0.####}, 일시정지 {sound.IsMusicPaused}, 노래 음량 {musicVolume:0.###} → {sound.MusicSourceVolume:0.###}");
+        yield return OpenGameTab(settings, S);
+        MeasureRow(settings, "인게임 일시정지", false, S);
 
-        // 빠른 결과로 [적용] (0으로) → 설정 창 닫기 → 재시작 확인 → 취소 = 일시정지 메뉴
-        Assert.IsTrue(GameManager.UI.OpenOffsetMeasure(() => Call(settings, "RefreshOffset")), S + "다시 열기");
+        // 마우스 올림 · 클릭 · Enter: 반응 · 소리 없음
+        Button measure = settings.MeasureOffsetButton;
+        Popup_OffsetMeasure popup = GameManager.UI.Get<Popup_OffsetMeasure>();
+        GameObject before = es.currentSelectedGameObject;
+        int move0 = sound.UiMovePlayCount, click0 = sound.UiClickPlayCount;
+        PointerEventData pointer = new PointerEventData(es) { button = PointerEventData.InputButton.Left };
+        ExecuteEvents.Execute(measure.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        yield return WaitRealtime(0.05f);
+        ExecuteEvents.Execute(measure.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+        yield return WaitRealtime(0.05f);
+        ExecuteEvents.Execute(measure.gameObject, new BaseEventData(es), ExecuteEvents.submitHandler);
+        yield return WaitRealtime(0.05f);
+        Assert.AreEqual(before, es.currentSelectedGameObject, S + "올림 · 클릭 · Enter로 선택 그대로");
+        Assert.AreEqual(0, sound.UiMovePlayCount - move0, S + "이동 소리 없음");
+        Assert.AreEqual(0, sound.UiClickPlayCount - click0, S + "클릭 소리 없음");
+        Assert.IsFalse(popup.IsOpen, S + "측정 팝업 안 열림");
+        Assert.AreSame(settings, GameManager.UI.TopPopup, S + "맨 위는 설정 창");
+        Assert.AreEqual(Color.white, measure.image.canvasRenderer.GetColor(), S + "올림 · 누름 강조 없음");
+        rowTable.Append($"| (인게임) 올림 · 클릭 · Enter | 반응 없음 | 선택 {es.currentSelectedGameObject.name} 그대로 | 소리 이동 {sound.UiMovePlayCount - move0} · 클릭 {sound.UiClickPlayCount - click0} | 측정 팝업 열림 {popup.IsOpen} | |\n");
+
+        // 다른 경로로 열기: 거절 + 경고 로그
+        LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(@"\[Popup_OffsetMeasure\] 인게임에서는 오프셋 측정을 열지 않습니다"));
+        Assert.IsFalse(GameManager.UI.OpenOffsetMeasure(null), S + "OpenOffsetMeasure 거절");
+        Assert.IsFalse(popup.IsOpen, S + "거절 뒤 닫힘");
+        // 열린 채 인게임이면(경로 우회) 다음 프레임에 닫고 경고 로그
+        LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(@"\[Popup_OffsetMeasure\] 인게임에서 열려 있어 바로 닫습니다"));
+        Call(popup, "Open");
+        Assert.IsTrue(popup.IsOpen, S + "우회로 열림");
         yield return null;
-        yield return ForceResult(popup, i => 0.0);
-        Assert.AreEqual(OffsetMeasureOutcome.Apply, popup.Result.Outcome, S + "0 권장 (지금 40)");
-        popup.ApplyButton.onClick.Invoke();
+        Assert.IsFalse(popup.IsOpen, S + "우회로 열린 것은 바로 닫힘");
+        Assert.AreSame(settings, GameManager.UI.TopPopup, S + "설정 창으로");
+        Assert.AreEqual(1f, sound.MeasureMusicMultiplier, S + "노래 계수 그대로 1");
+        Assert.AreEqual(songTime, sound.SongTime, 1e-9, S + "곡 시간 그대로");
+
+        // 판정 오프셋 ± 직접 조절은 그대로 → 설정 창 닫으면 재시작 확인 → 취소 = 일시정지 메뉴
+        int offset0 = GameManager.Settings.OffsetMs;
+        Get<Button>(settings, "offsetUpButton").onClick.Invoke();
         yield return null;
-        Assert.AreEqual(0, GameManager.Settings.OffsetMs, S + "적용 0");
-        Assert.AreEqual(Popup_Settings.FormatOffset(0), Get<TMP_Text>(settings, "offsetText").text, S + "설정 창 줄");
+        Assert.AreEqual(offset0 + GameConstants.Settings.OffsetStepMs, GameManager.Settings.OffsetMs, S + "오프셋 ▶ 그대로 동작");
+        Assert.AreEqual(Popup_Settings.FormatOffset(GameManager.Settings.OffsetMs), Get<TMP_Text>(settings, "offsetText").text, S + "오프셋 줄");
         settings.OnCancelRequested();
         yield return null;
         Assert.IsTrue(GameManager.UI.TopPopup is Popup_Confirm, S + "설정 창을 닫으면 재시작 확인");
@@ -342,6 +361,111 @@ public class OffsetMeasurePlayTests
         yield return null;
         Assert.IsTrue(GameManager.UI.TopPopup is Popup_Pause, S + "취소 → 일시정지 메뉴");
         Assert.AreEqual(songTime, sound.SongTime, 1e-9, S + "곡 시간 그대로");
+        Debug.Log($"{Log} 인게임 오프셋 ▶: {offset0:+0;-0;0} → {GameManager.Settings.OffsetMs:+0;-0;0}ms, 설정 닫기 → 재시작 확인 → 취소 → 일시정지, 곡 시간 {songTime:0.####} → {sound.SongTime:0.####}");
+
+        // 인게임에서 연 뒤 닫고 곡 선택에서 다시 열기 → 켜짐 · 평소 문구
+        const string S2 = "[6 곡 선택에서 다시] ";
+        InGameScene.IgnoreFocusPauseForTests = false;
+        yield return LoadAndWait(GameConstants.Scenes.SongSelect);
+        yield return WaitRealtime(0.3f);
+        Assert.IsFalse(GameManager.UI.HasOpenPopup, S2 + "팝업 없음");
+        yield return OpenGameTab(settings, S2);
+        MeasureRow(settings, "인게임 뒤 곡 선택", true, S2);
+        settings.OnCancelRequested();
+        yield return null;
+    }
+
+    /// <summary>설정 창을 열고 게임 탭으로 간다 (열 때 게임 탭이면 그대로)</summary>
+    private static IEnumerator OpenGameTab(Popup_Settings settings, string step)
+    {
+        Assert.IsTrue(GameManager.UI.OpenSettings(), step + "설정 창");
+        yield return WaitRealtime(GameConstants.UI.TransitionSeconds + 0.05f);
+        for (int i = 0; i < 3 && settings.CurrentTab != SettingsTab.Game; i++) { settings.ShowNextTab(); yield return null; }
+        Assert.AreEqual(SettingsTab.Game, settings.CurrentTab, step + "게임 탭");
+        yield return null;
+    }
+
+    /// <summary>
+    /// 설정 창 오프셋 측정 줄 (표 한 줄): 켜짐 · 라벨 · 설명 · ↓ 순서 · 꺼진 색 · 글자 넘침 · 설명과 버튼 겹침.
+    /// 설명 글자 크기 · 색은 처음 줄(평소)과 같아야 한다 (바꿔 끼우기만).
+    /// </summary>
+    private void MeasureRow(Popup_Settings settings, string place, bool expectEnabled, string step)
+    {
+        Canvas.ForceUpdateCanvases();
+        Button button = settings.MeasureOffsetButton;
+        TMP_Text label = settings.MeasureOffsetText;
+        TMP_Text desc = settings.MeasureDescriptionText;
+        Assert.IsNotNull(desc, step + "설명 줄 연결");
+
+        Assert.AreEqual(expectEnabled, button.interactable, step + "버튼 켜짐");
+        Assert.AreEqual(expectEnabled, settings.IsMeasureOffsetEnabled, step + "IsMeasureOffsetEnabled");
+        Assert.AreEqual(expectEnabled ? GameConstants.Settings.MeasureOffsetLabel : GameConstants.Settings.MeasureOffsetInGameLabel, label.text, step + "버튼 라벨");
+        Assert.AreEqual(expectEnabled ? GameConstants.Settings.MeasureOffsetDescription : GameConstants.Settings.MeasureOffsetInGameDescription, desc.text, step + "설명 줄");
+
+        UITheme theme = UITheme.Current;
+        UIThemePaint.GetPopupButtonColors(theme, expectEnabled ? PopupButtonStyle.Accent : PopupButtonStyle.Disabled, out Color fill, out _, out Color labelColor);
+        Assert.AreEqual(fill, button.image.color, step + "버튼 바탕 색 (UITheme)");
+        Assert.AreEqual(labelColor, label.color, step + "버튼 라벨 색 (UITheme)");
+        if (!expectEnabled)
+        {
+            Assert.AreEqual(theme.popupButtonDisabled, fill, step + "꺼진 회색 = popupButtonDisabled (준비 중과 같은 값)");
+            Assert.AreEqual(Color.white, button.image.canvasRenderer.GetColor(), step + "Button 틴트 없음");
+            Assert.AreEqual(Navigation.Mode.None, button.navigation.mode, step + "꺼진 버튼 Navigation None");
+        }
+
+        // 설명 글자 크기 · 색은 평소와 같다
+        if (descFontSize < 0f) { descFontSize = desc.fontSize; descColor = desc.color; }
+        Assert.AreEqual(descFontSize, desc.fontSize, step + "설명 글자 크기 같음");
+        Assert.AreEqual(descColor, desc.color, step + "설명 색 같음 (회색)");
+
+        // ↓ 순서
+        List<Selectable> items = settings.GetTabItems(SettingsTab.Game);
+        Selectable offsetRow = Get<Selectable>(settings, "offsetRow");
+        List<Selectable> expected = expectEnabled
+            ? new List<Selectable> { offsetRow, button, settings.CreditsButton }
+            : new List<Selectable> { offsetRow, settings.CreditsButton };
+        CollectionAssert.AreEqual(expected, items, step + "↑↓ 항목");
+        Assert.AreEqual(expected[1], offsetRow.FindSelectableOnDown(), step + "판정 오프셋 ↓");
+        if (!expectEnabled) Assert.AreEqual(offsetRow, settings.CreditsButton.FindSelectableOnUp(), step + "크레딧 ↑ = 판정 오프셋");
+        else Assert.AreEqual(button, settings.CreditsButton.FindSelectableOnUp(), step + "크레딧 ↑ = 오프셋 측정");
+        StringBuilder order = new StringBuilder(GameConstants.Settings.OffsetLabel);
+        for (int i = 1; i < items.Count; i++)
+            order.Append(" → ").Append(items[i] == button ? GameConstants.Settings.MeasureOffsetRowLabel : GameConstants.Settings.CreditsRowLabel);
+
+        // 넘침 · 겹침
+        label.ForceMeshUpdate();
+        desc.ForceMeshUpdate();
+        bool labelOver = label.isTextOverflowing || label.textBounds.size.x > label.rectTransform.rect.width + 2f;
+        bool descOver = desc.isTextOverflowing || desc.textBounds.size.x > desc.rectTransform.rect.width + 2f;
+        Rect descRect = WorldRect(desc.rectTransform);
+        Rect textRect = WorldRect(desc.rectTransform, desc.textBounds);
+        Rect buttonRect = WorldRect((RectTransform)button.transform);
+        bool overlap = descRect.Overlaps(buttonRect) || textRect.Overlaps(buttonRect);
+        Assert.IsFalse(labelOver, $"{step}버튼 라벨 넘침 \"{label.text}\" {label.textBounds.size.x:0}>{label.rectTransform.rect.width:0}");
+        Assert.IsFalse(descOver, $"{step}설명 줄 넘침 \"{desc.text}\" {desc.textBounds.size.x:0}>{desc.rectTransform.rect.width:0}");
+        Assert.IsFalse(overlap, $"{step}설명 줄이 버튼과 겹침 (설명 {descRect} · 글자 {textRect} · 버튼 {buttonRect})");
+
+        rowTable.Append($"| {place} | {(button.interactable ? "켜짐" : "꺼짐 (회색)")} | {label.text} | {desc.text} | {order} | " +
+                        $"라벨 넘침 {labelOver} · 설명 넘침 {descOver} (글자 폭 {desc.textBounds.size.x:0}/{desc.rectTransform.rect.width:0}) · 버튼과 겹침 {overlap} |\n");
+    }
+
+    /// <summary>RectTransform(또는 그 안 글자 테두리)의 화면 사각형</summary>
+    private static Rect WorldRect(RectTransform rect, Bounds? local = null)
+    {
+        Vector3 min, max;
+        if (local.HasValue)
+        {
+            min = rect.TransformPoint(local.Value.min);
+            max = rect.TransformPoint(local.Value.max);
+        }
+        else
+        {
+            Vector3[] c = new Vector3[4];
+            rect.GetWorldCorners(c);
+            min = c[0];
+            max = c[2];
+        }
+        return Rect.MinMaxRect(Mathf.Min(min.x, max.x), Mathf.Min(min.y, max.y), Mathf.Max(min.x, max.x), Mathf.Max(min.y, max.y));
     }
 
     // ───── 도우미 ─────

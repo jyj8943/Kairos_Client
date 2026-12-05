@@ -152,6 +152,16 @@ public static class OffsetMeasureRules
         return new OffsetMeasureResult(pressCount, valid.Count, median, stdDev, recommended, currentOffsetMs, outcome);
     }
 
+    // ───── 여는 곳 ─────
+
+    /// <summary>
+    /// 이 씬에서 오프셋 측정을 막으면 true (인게임만, 일반 · 테스트 플레이 모두).
+    /// 판정 오프셋은 바꾸면 재시작해야 적용돼 판 중간 측정은 의미가 적고, 측정 키(라인 키) · 박 소리 예약 · 노래 줄임이
+    /// 일시정지 중 판정 입력 · 인게임 예약 효과음 · 노래 상태와 서로 얽혀서 막는다. 판정 오프셋 ± 직접 조절은 막지 않는다.
+    /// </summary>
+    /// <param name="sceneName">지금 씬 이름 (GameConstants.Scenes)</param>
+    public static bool IsBlockedScene(string sceneName) => sceneName == GameConstants.Scenes.InGame;
+
     // ───── 화면 ─────
 
     /// <summary>차이가 막대 안(±BarRangeMs)이면 true. 밖이면 점을 찍지 않는다</summary>

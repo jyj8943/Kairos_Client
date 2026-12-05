@@ -1055,6 +1055,10 @@ public static class GameConstants
         public const string MeasureOffsetComingSoonLabel = "준비 중";
         public const string MeasureOffsetRowLabel = "오프셋 측정";
         public const string MeasureOffsetDescription = "박자에 맞춰 키를 눌러 평균 오차 표시";
+        /// <summary>인게임(일시정지 메뉴 → 설정)에서 연 설정 창의 측정 버튼 라벨 (측정 막음)</summary>
+        public const string MeasureOffsetInGameLabel = "게임 중 측정 불가";
+        /// <summary>인게임에서 연 설정 창의 측정 줄 설명 (평소 설명 MeasureOffsetDescription 자리에 바꿔 끼운다)</summary>
+        public const string MeasureOffsetInGameDescription = "곡 선택 · 타이틀의 설정에서 측정할 수 있어요";
 
         /// <summary>게임 탭 크레딧 줄 (오프셋 측정 줄 아래, 와이어프레임 23_Popup_Credits)</summary>
         public const string CreditsRowLabel = "크레딧";

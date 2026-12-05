@@ -351,6 +351,20 @@ public class OffsetMeasureTests
         Assert.AreEqual(-90f, OffsetMeasureRules.DotAngle(5, 20), 1e-4, "5번째 점 = 3시");
     }
 
+    /// <summary>오프셋 측정은 인게임에서만 막는다 (타이틀 · 곡 선택 · 결과 · 에디터는 켜짐)</summary>
+    [Test]
+    public void BlockedScene_InGameOnly()
+    {
+        Assert.IsTrue(OffsetMeasureRules.IsBlockedScene(GameConstants.Scenes.InGame), "인게임");
+        Assert.IsFalse(OffsetMeasureRules.IsBlockedScene(GameConstants.Scenes.Title), "타이틀");
+        Assert.IsFalse(OffsetMeasureRules.IsBlockedScene(GameConstants.Scenes.SongSelect), "곡 선택");
+        Assert.IsFalse(OffsetMeasureRules.IsBlockedScene(GameConstants.Scenes.Result), "결과");
+        Assert.IsFalse(OffsetMeasureRules.IsBlockedScene(GameConstants.Scenes.Editor), "에디터");
+        Assert.IsFalse(OffsetMeasureRules.IsBlockedScene(null), "씬 없음");
+        Assert.AreNotEqual(GameConstants.Settings.MeasureOffsetDescription, GameConstants.Settings.MeasureOffsetInGameDescription, "인게임 설명은 평소 설명과 다름");
+        Assert.AreNotEqual(GameConstants.Settings.MeasureOffsetLabel, GameConstants.Settings.MeasureOffsetInGameLabel, "인게임 라벨은 평소 라벨과 다름");
+    }
+
     [Test]
     public void Texts_FormatLikeWireframe()
     {
