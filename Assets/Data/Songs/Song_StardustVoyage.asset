@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 296daa47ae36d544c9d61aaebd0b739c, type: 3}
+  m_Name: Song_StardustVoyage
+  m_EditorClassIdentifier: Assembly-CSharp::SongData
+  songId: stardust_voyage
+  title: Stardust Voyage
+  artist: Kairos
+  emotionKeyword: "경이"
+  bpm: 99.9
+  timingPoints:
+  - beat: 0
+    bpm: 99.9
+  - beat: 40
+    bpm: 100.45
+  - beat: 88
+    bpm: 100.61
+  - beat: 140
+    bpm: 101.13
+  - beat: 208
+    bpm: 97.91
+  bpmDisplay: 0
+  promptBpm: 100.45
+  offsetMs: 290
+  previewStartMs: 79225
+  previewLengthMs: 0
+  clip: {fileID: 8300000, guid: 7830280216dc433b8e940e6af6dab387, type: 3}
+  cover: {fileID: 21300000, guid: 85d7334145e34efbaf6b401bf40cae71, type: 3}
+  background: {fileID: 21300000, guid: 7c42c29f279b43128ae3fe433140b06b, type: 3}
+  bga: {fileID: 0}
+  bgaOffsetMs: 0
