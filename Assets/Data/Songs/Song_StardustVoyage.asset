@@ -15,7 +15,7 @@ MonoBehaviour:
   songId: stardust_voyage
   title: Stardust Voyage
   artist: Kairos
-  emotionKeyword: "경이"
+  emotionKeyword: "\uB3D9\uACBD"
   bpm: 99.9
   timingPoints:
   - beat: 0
