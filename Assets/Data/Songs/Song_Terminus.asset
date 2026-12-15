@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 296daa47ae36d544c9d61aaebd0b739c, type: 3}
+  m_Name: Song_Terminus
+  m_EditorClassIdentifier: Assembly-CSharp::SongData
+  songId: terminus
+  title: Terminus
+  artist: Kairos
+  emotionKeyword: "\uC804\uC728"
+  bpm: 197.19
+  timingPoints:
+  - beat: 0
+    bpm: 197.19
+  - beat: 32
+    bpm: 197.97
+  - beat: 64
+    bpm: 195.8
+  - beat: 96
+    bpm: 200.28
+  - beat: 128
+    bpm: 200.7
+  - beat: 160
+    bpm: 201.21
+  - beat: 192
+    bpm: 201.4
+  - beat: 224
+    bpm: 202.11
+  - beat: 256
+    bpm: 202.41
+  - beat: 288
+    bpm: 203.55
+  - beat: 320
+    bpm: 203.88
+  - beat: 352
+    bpm: 204.36
+  - beat: 384
+    bpm: 205.12
+  - beat: 416
+    bpm: 206.57
+  - beat: 448
+    bpm: 207.41
+  bpmDisplay: 0
+  promptBpm: 205
+  offsetMs: 214
+  previewStartMs: 100810
+  previewLengthMs: 0
+  clip: {fileID: 8300000, guid: dbf26bd1e3a24b7aa89661254cff1f77, type: 3}
+  cover: {fileID: 0}
+  background: {fileID: 0}
+  bga: {fileID: 0}
+  bgaOffsetMs: 0

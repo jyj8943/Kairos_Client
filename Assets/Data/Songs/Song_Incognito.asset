@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 296daa47ae36d544c9d61aaebd0b739c, type: 3}
+  m_Name: Song_Incognito
+  m_EditorClassIdentifier: Assembly-CSharp::SongData
+  songId: incognito
+  title: Incognito
+  artist: Kairos
+  emotionKeyword: "\uB9E4\uD639"
+  bpm: 146.77
+  timingPoints:
+  - beat: 0
+    bpm: 146.77
+  - beat: 32
+    bpm: 147.21
+  - beat: 64
+    bpm: 147.45
+  - beat: 96
+    bpm: 148.19
+  - beat: 128
+    bpm: 147.83
+  - beat: 160
+    bpm: 148.06
+  - beat: 192
+    bpm: 148.91
+  - beat: 224
+    bpm: 148.94
+  - beat: 256
+    bpm: 149.88
+  - beat: 288
+    bpm: 150.38
+  bpmDisplay: 0
+  promptBpm: 145
+  offsetMs: 270
+  previewStartMs: 78328
+  previewLengthMs: 0
+  clip: {fileID: 8300000, guid: ebd619f476ca49ac8750a5ab76eb07ab, type: 3}
+  cover: {fileID: 0}
+  background: {fileID: 0}
+  bga: {fileID: 0}
+  bgaOffsetMs: 0
