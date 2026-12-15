@@ -19,7 +19,7 @@ MonoBehaviour:
   bpm: 182.015
   timingPoints: []
   bpmDisplay: 0
-  promptBpm: 182
+  displayBpm: 182
   offsetMs: 129
   clip: {fileID: 8300000, guid: 0fab132131ca4a4db5c13bfc880fbd2a, type: 3}
   cover: {fileID: 21300000, guid: ec01875365af44cf92c7936b83c5fc14, type: 3}

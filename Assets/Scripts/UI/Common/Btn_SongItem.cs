@@ -12,7 +12,7 @@ using UnityEngine.UI;
 /// - 고른 곡은 배경·글자색을 바꾼다. 에디터 프리팹은 프리팹 색, 곡 선택 프리팹(useMenuTheme)은 UITheme 색
 ///   (보통 = 패널 흰색 58% + 기본·보조 글자, 고름 = 패널 + 난이도 색 16% 칠 + 왼쪽 막대).
 /// - 곡 선택 프리팹만 쓰는 칸 (비워 두면 쓰지 않는다, 기획서 3-3 ② 11/17):
-///   고르면 왼쪽 막대(selectBar)와 바탕 칠(rowTint 16%)이 지금 난이도 색(SetAccent, 11/25), 고르면 크게(높이·앨범·제목 크기), 둘째 줄 아티스트(showArtist),
+///   고르면 왼쪽 막대(selectBar)와 바탕 칠(rowTint 16%)이 지금 난이도 색(SetAccent, 11/25), 고르면 크게(높이·앨범·제목 크기), 둘째 줄 아티스트,
 ///   오른쪽 난이도 칸 3개 (11/25): 레벨 숫자(고른 곡 24, 나머지 20), 기록이 있으면 숫자 밑에 작은 랭크(높이 18). 채보가 없는 난이도는 빈칸.
 ///   고른 곡의 고른 난이도 숫자는 난이도 색 + 밑줄 2px. FC는 목록에 띄우지 않는다. BPM은 쓰지 않는다.
 /// </summary>
@@ -48,8 +48,6 @@ public class Btn_SongItem : MonoBehaviour, ISelectHandler
     [Header("곡 선택 화면 전용 (비워 두면 쓰지 않는다)")]
     [Tooltip("켜면 위 색 대신 메뉴 화면 톤(UITheme)으로 칠한다")]
     [SerializeField] private bool useMenuTheme;
-    [Tooltip("둘째 줄에 BPM·길이 대신 아티스트를 쓴다")]
-    [SerializeField] private bool showArtist;
     [Tooltip("고른 곡 바탕에 겹치는 난이도 색 칠 (Img_RowTint)")]
     [SerializeField] private Image rowTint;
     [Tooltip("고른 곡 왼쪽 난이도 색 막대 (Img_SelectBar)")]
@@ -125,15 +123,7 @@ public class Btn_SongItem : MonoBehaviour, ISelectHandler
         this.onChosen = onChosen;
 
         titleText.text = song.Title;
-
-        if (showArtist)
-        {
-            infoText.text = string.IsNullOrEmpty(song.Artist) ? string.Empty : song.Artist;
-        }
-        else
-        {
-            infoText.text = $"BPM {BpmDisplayRules.Format(song, null)} · {song.GetLengthText()}";
-        }
+        infoText.text = string.IsNullOrEmpty(song.Artist) ? string.Empty : song.Artist;
 
         cover.sprite = song.Cover;
         cover.color = song.Cover != null ? Color.white : (useMenuTheme ? UITheme.Current.emptyCover : emptyCoverColor);

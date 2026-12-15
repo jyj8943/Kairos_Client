@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 /// <summary>
 /// 곡 선택 개편 (11/25) 규칙 EditMode 확인.
-/// 1. BPM 표기(BpmDisplayRules): 구간 1개 / Range / Main(promptBpm 최근접 · 같은 거리면 앞 구간) / 끝자리 0 제거
+/// 1. BPM 표기(BpmDisplayRules): Main(사람이 정한 displayBpm 우선, 0 이하면 첫 구간) / Range(구간 최소 ~ 최대 정수 반올림) / 나만의 채보 / 끝자리 0 제거 / 곡 데이터 검사
 /// 2. 최대 콤보(ChartData.maxCombo): 숏노트만 / 롱노트 유지 틱 포함 / 인게임(NoteJudge + ScoreCalculator)과 같은 값 (BPM 변속 포함)
 /// 3. 마지막 수정 시각: 저장하면 updatedAt 기록 / 없으면 파일 시각 / 표시 형식
 /// 4. 글자 형식: MAX COMBO 칸, + 줄 위쪽 숫자
@@ -63,39 +64,103 @@ public class SongSelectRedesignTests
 
     // ───── 1. BPM 표기 ─────
 
-    [Test]
-    public void Bpm_OneSection_SingleValue_AnyDisplay()
+    /// <summary>Range 표기 기대값 (~는 연한 색)</summary>
+    private static string RangeText(string min, string max)
     {
-        Assert.AreEqual("150.61", BpmDisplayRules.Format(Points(150.61f), SongBpmDisplay.Main, 216f));
-        Assert.AreEqual("150.61", BpmDisplayRules.Format(Points(150.61f), SongBpmDisplay.Range, 216f));
-        Assert.AreEqual(GameConstants.SongSelect.EmptyValue, BpmDisplayRules.Format(new List<TimingPointData>(), SongBpmDisplay.Main, 150f), "구간 없음");
+        return string.Format(GameConstants.SongSelect.BpmRangeFormat, min, max, ColorUtility.ToHtmlStringRGB(UITheme.Current.textMuted));
+    }
+
+    /// <summary>표기 방식 · 대표 BPM을 정한 테스트용 곡</summary>
+    private static SongData CreateSong(SongBpmDisplay display, float displayBpm)
+    {
+        SongData song = ScriptableObject.CreateInstance<SongData>();
+        SerializedObject serialized = new SerializedObject(song);
+        serialized.FindProperty("bpm").floatValue = 146.77f;
+        serialized.FindProperty("bpmDisplay").enumValueIndex = (int)display;
+        serialized.FindProperty("displayBpm").floatValue = displayBpm;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        return song;
     }
 
     [Test]
-    public void Bpm_Range_MinToMax_MutedTilde()
+    public void Bpm_Main_UsesDisplayBpm_RegardlessOfSections()
     {
-        string hex = ColorUtility.ToHtmlStringRGB(UITheme.Current.textMuted);
-        Assert.AreEqual($"148.2 <color=#{hex}>~</color> 156", BpmDisplayRules.Format(Points(150f, 156f, 148.2f), SongBpmDisplay.Range, 150f));
-        Assert.AreEqual("150", BpmDisplayRules.Format(Points(150f, 150.001f), SongBpmDisplay.Range, 150f), "표기한 숫자가 같으면 하나만");
+        Assert.AreEqual("150", BpmDisplayRules.Format(Points(150.61f), SongBpmDisplay.Main, 150f), "구간 1개여도 대표 BPM 우선");
+        Assert.AreEqual("150", BpmDisplayRules.Format(Points(150.07f, 150.68f, 151.2f), SongBpmDisplay.Main, 150f), "구간 여러 개");
+        Assert.AreEqual("216", BpmDisplayRules.Format(Points(120f, 180f), SongBpmDisplay.Main, 216f), "구간 값과 크게 달라도 그대로");
+        Assert.AreEqual("150", BpmDisplayRules.Format(new List<TimingPointData>(), SongBpmDisplay.Main, 150f), "구간이 없어도 대표 BPM");
     }
 
     [Test]
-    public void Bpm_Main_NearestToPrompt_TieTakesEarlier()
+    public void Bpm_Main_NoDisplayBpm_FirstSectionOrEmpty()
     {
-        Assert.AreEqual("150.68", BpmDisplayRules.Format(Points(150.07f, 150.68f, 151.2f), SongBpmDisplay.Main, 150.61f));
-        Assert.AreEqual("150.07", BpmDisplayRules.Format(Points(150.07f, 150.68f, 151.2f), SongBpmDisplay.Main, 150f));
-        Assert.AreEqual("151", BpmDisplayRules.Format(Points(151f, 149f), SongBpmDisplay.Main, 150f), "같은 거리 → 앞 구간");
-        Assert.AreEqual("149", BpmDisplayRules.Format(Points(149f, 151f), SongBpmDisplay.Main, 150f), "같은 거리 → 앞 구간");
-        Assert.AreEqual("150.8", BpmDisplayRules.Format(Points(150.8f, 150.2f), SongBpmDisplay.Main, 150.5f), "소수도 같은 거리");
-        Assert.AreEqual("120", BpmDisplayRules.Format(Points(120f, 180f), SongBpmDisplay.Main, 0f), "promptBpm 없음 → 첫 구간");
+        Assert.AreEqual("120", BpmDisplayRules.Format(Points(120f, 180f), SongBpmDisplay.Main, 0f), "0 → 첫 구간");
+        Assert.AreEqual("180", BpmDisplayRules.Format(Points(180f, 120f), SongBpmDisplay.Main, -1f), "음수 → 첫 구간");
+        Assert.AreEqual(GameConstants.SongSelect.EmptyValue, BpmDisplayRules.Format(new List<TimingPointData>(), SongBpmDisplay.Main, 0f), "구간 없음");
+        Assert.AreEqual(GameConstants.SongSelect.EmptyValue, BpmDisplayRules.Format(null, SongBpmDisplay.Main, 0f), "구간 목록 null");
+    }
+
+    [Test]
+    public void Bpm_Range_RoundedMinToMax_MutedTilde()
+    {
+        Assert.AreEqual(RangeText("147", "150"), BpmDisplayRules.Format(Points(148f, 150.38f, 146.77f), SongBpmDisplay.Range, 145f), "정수 반올림, 대표 BPM은 쓰지 않음");
+        Assert.AreEqual("150", BpmDisplayRules.Format(Points(149.6f, 150.4f), SongBpmDisplay.Range, 145f), "반올림한 숫자가 같으면 하나만");
+        Assert.AreEqual("151", BpmDisplayRules.Format(Points(150.61f), SongBpmDisplay.Range, 145f), "구간 1개");
+        Assert.AreEqual(GameConstants.SongSelect.EmptyValue, BpmDisplayRules.Format(new List<TimingPointData>(), SongBpmDisplay.Range, 145f), "구간 없음");
+    }
+
+    [Test]
+    public void Bpm_Range_HalfRoundsUp()
+    {
+        Assert.AreEqual(RangeText("147", "149"), BpmDisplayRules.Format(Points(146.5f, 148.5f), SongBpmDisplay.Range, 0f), ".5는 짝수 쪽이 아니라 올림");
+        Assert.AreEqual(RangeText("146", "148"), BpmDisplayRules.Format(Points(146.49f, 148.49f), SongBpmDisplay.Range, 0f), ".49는 내림");
+    }
+
+    [Test]
+    public void Bpm_CustomChart_MainUsesSong_RangeUsesChart()
+    {
+        ChartData custom = Chart("my_bpm", Points(180.2f, 199.7f));
+        SongData main = CreateSong(SongBpmDisplay.Main, 145f);
+        SongData range = CreateSong(SongBpmDisplay.Range, 145f);
+        try
+        {
+            Assert.AreEqual("145", BpmDisplayRules.Format(main, custom), "Main은 채보 구간과 상관없이 곡의 대표 BPM");
+            Assert.AreEqual(RangeText("180", "200"), BpmDisplayRules.Format(range, custom), "Range는 그 채보의 구간");
+            Assert.AreEqual("147", BpmDisplayRules.Format(range, null), "채보가 없으면 곡의 구간");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(main);
+            UnityEngine.Object.DestroyImmediate(range);
+        }
     }
 
     [Test]
     public void Bpm_TrailingZerosRemoved_MaxTwoDecimals()
     {
-        Assert.AreEqual("156", BpmDisplayRules.Format(Points(156.00f), SongBpmDisplay.Main, 156f));
+        Assert.AreEqual("156", BpmDisplayRules.Format(Points(150f), SongBpmDisplay.Main, 156.00f));
         Assert.AreEqual("148.2", BpmDisplayRules.Format(Points(148.20f), SongBpmDisplay.Main, 0f));
         Assert.AreEqual("150.07", BpmDisplayRules.Format(Points(150.068f), SongBpmDisplay.Main, 0f));
+    }
+
+    [Test]
+    public void SongDatabase_AllSongsHaveDisplayBpm()
+    {
+        SongDatabase database = AssetDatabase.LoadAssetAtPath<SongDatabase>("Assets/Data/Songs/SongDatabase.asset");
+        Assert.IsNotNull(database, "곡 목록");
+        Assert.Greater(database.Songs.Count, 0, "곡 목록이 비어 있지 않음");
+        foreach (SongData song in database.Songs)
+            Assert.IsTrue(SongManager.HasDisplayBpm(song), $"{song.name}: 대표 BPM이 비어 있음");
+
+        SongData empty = CreateSong(SongBpmDisplay.Main, 0f);
+        try
+        {
+            Assert.IsFalse(SongManager.HasDisplayBpm(empty), "0이면 경고 대상");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(empty);
+        }
     }
 
     // ───── 2. 최대 콤보 ─────

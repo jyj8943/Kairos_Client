@@ -33,7 +33,7 @@ MonoBehaviour:
   - beat: 384
     bpm: 189.89
   bpmDisplay: 0
-  promptBpm: 190
+  displayBpm: 190
   offsetMs: 230
   previewStartMs: 106552
   previewLengthMs: 0

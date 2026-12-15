@@ -355,7 +355,7 @@ public class SongSelectOfficialPlayTests
             float timeY = Center(time).y;
             List<string> bpmRows = new List<string>();
             foreach (Btn_SongItem item in view.SongItems)
-                bpmRows.Add($"| {item.Song.Title} | {item.Song.BpmDisplay} | {item.Song.PromptBpm} | {BpmDisplayRules.Format(item.Song, null)} |");
+                bpmRows.Add($"| {item.Song.Title} | {item.Song.BpmDisplay} | {item.Song.DisplayBpm} | {BpmDisplayRules.Format(item.Song, null)} |");
             string main = view.BpmText;
             displayField.SetValue(song, SongBpmDisplay.Range);
             Call(view, "RefreshBpm");
@@ -367,7 +367,7 @@ public class SongSelectOfficialPlayTests
             displayField.SetValue(song, savedDisplay);
             Call(view, "RefreshBpm");
             Assert.AreEqual(main, view.BpmText, S + "BPM 방식 되돌림");
-            log.Append($"| 곡 | 방식 | promptBpm | 표기 |\n|---|---|---|---|\n{string.Join("\n", bpmRows)}\n| {song.Title} NORMAL 채보 | Main | {song.PromptBpm} | {main} |\n| {song.Title} NORMAL 채보 | Range | {song.PromptBpm} | {range} |\n");
+            log.Append($"| 곡 | 방식 | displayBpm | 표기 |\n|---|---|---|---|\n{string.Join("\n", bpmRows)}\n| {song.Title} NORMAL 채보 | Main | {song.DisplayBpm} | {main} |\n| {song.Title} NORMAL 채보 | Range | {song.DisplayBpm} | {range} |\n");
 
             // 키 안내에 배속이 없고 1 · 2 배속은 그대로
             List<string> guide = view.KeyGuide.Describe();
@@ -395,7 +395,7 @@ public class SongSelectOfficialPlayTests
             UIMarqueeText name = Find(view, "MyChartHeader").GetComponentInChildren<UIMarqueeText>();
             log.Append($"나만의 채보 BPM: {view.BpmText} (구간 148.2 / 156, Main), 이름 칸 {name.CellWidth:0} / 글자 {name.TextWidth:0} IsScrolling={name.IsScrolling}, {Find(view, "Txt_MyChartModified").GetComponent<TMP_Text>().text}\n");
             Assert.IsTrue(name.IsScrolling, S + "긴 채보 이름은 흐른다");
-            Assert.AreEqual("148.2", view.BpmText, S + "그 채보의 구간 중 150.61과 가까운 148.2");
+            Assert.AreEqual("150", view.BpmText, S + "Main이면 나만의 채보도 채보 구간(148.2 / 156)이 아니라 곡의 대표 BPM");
             CheckAll(view, S + "나만의 채보", log);
             Btn_MyChartItem row = null;
             foreach (Btn_MyChartItem item in view.MyChartRows)

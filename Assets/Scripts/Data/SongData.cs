@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.Video;
 
 /// <summary>
@@ -8,7 +9,8 @@ using UnityEngine.Video;
 /// - songId는 곡마다 고유하며, 채보 파일과 연결하는 키로 쓴다.
 /// - BPM 구간(변속)은 timingPoints 목록이 기준이다. 목록이 비어 있으면 bpm 하나(0박)를 쓴다.
 ///   기존 곡 에셋(목록 없음)을 고치지 않아도 동작하게 하려고 bpm 필드를 남겼고, 읽는 쪽은 항상 TimingPoints / StartBpm만 쓴다 (기준은 한 곳).
-/// - bpmDisplay · promptBpm은 화면 BPM 표기(BpmDisplayRules) 기준이다. 타이밍 계산에는 절대 쓰지 않는다.
+/// - 화면 BPM은 사람이 정한 값이다: displayBpm(대표 BPM = Suno에 요청한 BPM)과 bpmDisplay(표기 방식)를 BpmDisplayRules가 읽는다.
+///   BPM 구간(변속 실측치)에서 대표값을 고르지 않는다. 두 값은 표시 전용이고 타이밍 계산에는 절대 쓰지 않는다.
 /// </summary>
 [CreateAssetMenu(menuName = "Kairos/Song Data", fileName = "SongData")]
 public class SongData : ScriptableObject
@@ -23,10 +25,11 @@ public class SongData : ScriptableObject
     [SerializeField] private float bpm;
     [Tooltip("BPM 구간 (채보 timingPoints와 같은 형식, beat 오름차순, 첫 구간은 0박). 비어 있으면 bpm 하나를 쓴다. 새 커스텀 채보가 이 구간으로 시작한다")]
     [SerializeField] private List<TimingPointData> timingPoints = new List<TimingPointData>();
-    [Tooltip("BPM 표기 방식. Main = 구간 값 중 promptBpm과 가장 가까운 값 하나, Range = 최소 ~ 최대. 타이밍 계산에는 쓰지 않는다")]
+    [Tooltip("Main = 대표 BPM 하나, Range = 구간 최소 ~ 최대(정수 반올림). 변동 폭이 크거나 대표 BPM에서 많이 벗어나는 곡은 Range")]
     [SerializeField] private SongBpmDisplay bpmDisplay = SongBpmDisplay.Main;
-    [Tooltip("곡을 만들 때 수노 프롬프트에 넣은 BPM (대표 BPM을 고르는 기준). 0이면 시작 BPM을 기준으로 한다. 타이밍 계산에는 쓰지 않는다")]
-    [SerializeField] private float promptBpm;
+    [Tooltip("곡 선택 등에 보이는 대표 BPM. Suno에 요청한 BPM을 정수로 넣는다 (실제 음원은 이 근처에서 흔들린다). BPM 구간과 상관없는 표시 전용 값이고 타이밍 계산에는 쓰지 않는다")]
+    [FormerlySerializedAs("promptBpm")]
+    [SerializeField] private float displayBpm;
     [Tooltip("음원 시작부터 첫 박까지의 시간 (ms)")]
     [SerializeField] private int offsetMs;
     [Tooltip("미리 듣기 시작 지점 (ms, 음원 기준). 0이면 곡 길이 × 0.35")]
@@ -71,8 +74,11 @@ public class SongData : ScriptableObject
     /// <summary>BPM 표기 방식 (BpmDisplayRules)</summary>
     public SongBpmDisplay BpmDisplay => bpmDisplay;
 
-    /// <summary>대표 BPM을 고르는 기준. promptBpm이 0 이하면 StartBpm. 타이밍 계산에는 쓰지 않는다</summary>
-    public float PromptBpm => promptBpm > 0f ? promptBpm : StartBpm;
+    /// <summary>
+    /// 대표 BPM (Suno에 요청한 BPM). 비어 있으면 0 이하 그대로 돌려주고, 표기는 BpmDisplayRules가 첫 구간 값으로 대신한다.
+    /// 표시 전용이고 타이밍 계산에는 쓰지 않는다.
+    /// </summary>
+    public float DisplayBpm => displayBpm;
 
     /// <summary>BPM 구간 목록을 직접 가지고 있으면 true (비어 있으면 bpm 하나를 쓴다)</summary>
     public bool HasTimingPoints => timingPoints != null && timingPoints.Count > 0 && timingPoints[0] != null;

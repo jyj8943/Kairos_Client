@@ -11,7 +11,7 @@ using static PlayTestUtil;
 
 /// <summary>
 /// 곡 미리 듣기 (11/25) 실제 씬 확인 (EnterPlayMode). 미리 듣기 시간은 재생 배율과 상관없는 실제 시간이다.
-/// - P1 들어오자마자 시작 · 세 곡 시작 위치 · 빠르게 훑기 · 난이도/탭/채보 줄 연속 · 음량 0/50/100 · 팝업
+/// - P1 들어오자마자 시작 · 모든 곡 시작 위치 · 빠르게 훑기 · 난이도/탭/채보 줄 연속 · 음량 0/50/100 · 팝업
 /// - P2 페이드 · 반복 실제 시각
 /// 씬 전환 때 미리 듣기 (옛 P3 타이틀 → 곡 선택 → 곡 로딩 → 인게임 / P4 결과 → 곡 선택 → 타이틀 / P5 에디터 → 곡 선택)는
 /// BgmPlayTests.B1 · B2와 SongLoadingPlayTests.L1로 옮겼다 (TransitionTestUtil.WatchLoading · CheckPreviewEntered).
@@ -81,7 +81,7 @@ public class SongPreviewPlayTests
         Assert.AreSame(first.Clip, Sound.PreviewClip, "들어오자마자 마지막 선택 곡");
         Assert.AreEqual(first.PreviewStart, Sound.PreviewPosition, 0.2, "구간 시작");
 
-        // 세 곡 각각: 고른 뒤 0.3초에 시작 (앞 곡은 고른 순간부터 0.25초에 줄어 있음), 위치 = 길이 × 0.35
+        // 모든 곡 각각: 고른 뒤 0.3초에 시작 (앞 곡은 고른 순간부터 0.25초에 줄어 있음), 위치 = 곡에 정한 시작 지점(없으면 길이 × 0.35)
         log.Append("| 곡 | 길이 | PreviewStart | 시작 위치 | 고른 뒤 시작까지 |\n|---|---|---|---|---|\n");
         List<Btn_SongItem> order = new List<Btn_SongItem>();
         foreach (Btn_SongItem item in view.SongItems) if (item.Song != first) order.Add(item);
@@ -103,7 +103,8 @@ public class SongPreviewPlayTests
             double position = Sound.PreviewPosition;
             log.Append($"| {item.Song.SongId} | {item.Song.Length:0.000} | {item.Song.PreviewStart:0.000} | {position:0.000} | {delay:0.000} |\n");
             Assert.AreSame(item.Song.Clip, Sound.PreviewClip);
-            Assert.AreEqual(item.Song.Length * 0.35, item.Song.PreviewStart, 1e-3);
+            double expectedStart = item.Song.PreviewStartMs > 0 ? item.Song.PreviewStartMs / 1000.0 : item.Song.Length * 0.35;
+            Assert.AreEqual(expectedStart, item.Song.PreviewStart, 1e-3, item.Song.SongId + " 시작 지점");
             Assert.AreEqual(item.Song.PreviewStart, position, 0.15);
             Assert.That(delay, Is.InRange(0.29f, 0.42f), "고른 뒤 0.3초");
             Assert.Less(fadeBeforeStart, 0.05f, "시작 전에 앞 곡이 다 줄어 있음");

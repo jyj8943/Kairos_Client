@@ -12,7 +12,7 @@ using UnityEngine.UI;
 /// - 배경: MenuBackground (바탕색 → 고른 곡의 1920×1080 일러스트를 흐리게·채도 낮춰 → 라벤더빛 덮기). 곡을 바꾸면 크로스페이드, 들어올 때는 바로.
 /// - 색: 메뉴 화면 톤 UITheme 한 곳 (기획서 3장 UI 톤 · 라벤더 안개). 고정 그래픽은 UIThemeColor 역할, 바뀌는 색(탭·목록 선택·난이도·랭크)은 UIThemePaint.
 /// - 공통(왼쪽, 11/25): 곡 영역(앨범 + 제목 · 아티스트 · BPM · TIME + 배속 줄) → 난이도 줄(높이 30 고정) → 난이도 탭 / 채보 머리(높이 60) + 기록 패널(높이 176).
-///   BPM은 고른 채보의 구간을 곡의 방식대로 표기한다 (BpmDisplayRules). 기록 패널은 BEST SCORE · RATE / MAX COMBO "최고 / 최대"(+ FC) · RANK이고,
+///   BPM은 곡마다 정한 방식대로 표기한다: 대표 BPM 하나 또는 고른 채보 구간의 정수 범위 (BpmDisplayRules). 기록 패널은 BEST SCORE · RATE / MAX COMBO "최고 / 최대"(+ FC) · RANK이고,
 ///   기록이 없으면 칸은 그대로 두고 NOT PLAYED · ― · "― / 최대 콤보" · 점선 빈칸으로 값만 바꾼다. 탭·머리·패널·목록의 고른 줄은 강조 색 하나(난이도 색, 나만의 채보는 CUSTOM 보라)를 같이 쓴다 (ApplyAccent).
 ///   하단 바: 키 안내 + 시작 버튼(Enter).
 /// - 공식 채보 탭(OfficialPanel): 난이도 탭 3개 + 오른쪽 곡 목록(Btn_SongItem). ↑↓ 곡(EventSystem 내비게이션), ←→ 난이도.
@@ -898,7 +898,7 @@ public class Canvas_SongSelect : UIBase
     /// <summary>미리 듣기 시점 (확인용)</summary>
     public SongPreviewSelector PreviewSelector => previewSelector;
 
-    /// <summary>BPM 표기: 고른 채보의 구간(채보가 없거나 + 줄이면 곡의 구간)을 곡의 방식대로 (BpmDisplayRules)</summary>
+    /// <summary>BPM 표기 (BpmDisplayRules): Main이면 곡의 대표 BPM, Range면 고른 채보(채보가 없거나 + 줄이면 곡)의 구간 범위</summary>
     private void RefreshBpm()
     {
         SongData song = CurrentSong ?? (chosenItem != null ? chosenItem.Song : null);

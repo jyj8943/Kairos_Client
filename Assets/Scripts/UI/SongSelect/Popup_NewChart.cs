@@ -126,7 +126,7 @@ public class Popup_NewChart : UIPopup
             albumImage.color = song.Cover != null ? Color.white : theme.emptyCover;
             songTitleText.text = song.Title;
             string artist = string.IsNullOrEmpty(song.Artist) ? GameConstants.SongSelect.EmptyValue : song.Artist;
-            // 아직 채보가 없으므로 곡의 BPM 구간(새 채보가 시작할 구간)으로 표기한다
+            // Main이면 곡의 대표 BPM. Range면 아직 채보가 없으므로 곡의 BPM 구간(새 채보가 시작할 구간) 범위로 표기한다
             string bpm = BpmDisplayRules.Format(song, null);
             songInfoText.text = string.Format(GameConstants.SongSelect.NewChartSongInfoFormat, artist, bpm, song.GetLengthText());
         }

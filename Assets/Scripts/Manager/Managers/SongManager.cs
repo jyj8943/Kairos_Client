@@ -18,7 +18,7 @@ public class SongManager : MonoSingleton<SongManager>, IGameModule
 
     /// <summary>
     /// 곡 목록을 검사한다. 빈 songId·중복 songId·시작 BPM ≤ 0·잘못된 BPM 구간이 있으면 에러 로그를 남긴다.
-    /// 이웃 구간 BPM이 같거나 미리 듣기 구간 값이 이상하면 경고만 남긴다.
+    /// 대표 BPM이 비어 있거나, 이웃 구간 BPM이 같거나, 미리 듣기 구간 값이 이상하면 경고만 남긴다.
     /// </summary>
     public void Init()
     {
@@ -57,11 +57,20 @@ public class SongManager : MonoSingleton<SongManager>, IGameModule
             foreach (string warning in warnings)
                 Debug.LogWarning($"[SongManager] BPM 구간 경고: {song.SongId} ({song.name}) - {warning}", song);
 
+            if (!HasDisplayBpm(song))
+                Debug.LogWarning($"[SongManager] 대표 BPM이 비어 있음: {song.SongId} ({song.name}) - 첫 구간 값으로 대신 표시합니다", song);
+
             List<string> previewWarnings = new List<string>();
             SongPreviewRules.Validate(song.PreviewStartMs, song.PreviewLengthMs, song.Length, previewWarnings);
             foreach (string warning in previewWarnings)
                 Debug.LogWarning($"[SongManager] 미리 듣기 경고: {song.SongId} ({song.name}) - {warning}", song);
         }
+    }
+
+    /// <summary>대표 BPM(표시 전용)이 채워져 있으면 true (순수 함수, EditMode 테스트용)</summary>
+    public static bool HasDisplayBpm(SongData song)
+    {
+        return song != null && song.DisplayBpm > 0f;
     }
 
     /// <summary>

@@ -1333,7 +1333,6 @@ MonoBehaviour:
   chosenTextColor: {r: 1, g: 1, b: 1, a: 1}
   emptyCoverColor: {r: 0.24705882, g: 0.24705882, b: 0.27450982, a: 1}
   useMenuTheme: 1
-  showArtist: 1
   rowTint: {fileID: 5188569720147025584}
   selectBar: {fileID: 5499031870190186599}
   layoutElement: {fileID: 6457801902986009105}

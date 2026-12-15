@@ -50,8 +50,8 @@ MonoBehaviour:
     bpm: 226.2
   - beat: 480
     bpm: 225.61
-  bpmDisplay: 0
-  promptBpm: 220
+  bpmDisplay: 1
+  displayBpm: 220
   offsetMs: 195
   previewStartMs: 100344
   previewLengthMs: 0
