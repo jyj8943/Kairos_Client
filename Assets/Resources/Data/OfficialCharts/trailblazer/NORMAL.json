@@ -3004,23 +3004,23 @@
             "endBeat": 416.0
         },
         {
-            "beat": 418.0,
+            "beat": 417.75,
             "lane": 0,
             "type": "short",
             "endBeat": 0.0
         },
         {
-            "beat": 418.25,
+            "beat": 418.0,
             "lane": 1,
             "type": "short",
             "endBeat": 0.0
         },
         {
-            "beat": 418.5,
+            "beat": 418.25,
             "lane": 2,
             "type": "short",
             "endBeat": 0.0
         }
     ],
-    "updatedAt": "2026-12-25T09:40:26Z"
+    "updatedAt": "2026-12-28T12:03:32Z"
 }
