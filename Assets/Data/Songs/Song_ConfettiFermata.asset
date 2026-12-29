@@ -16,43 +16,39 @@ MonoBehaviour:
   title: Confetti Fermata
   artist: Kairos
   emotionKeyword: "\uB4E4\uB738"
-  bpm: 217.24
+  bpm: 188.76
   timingPoints:
   - beat: 0
-    bpm: 217.24
+    bpm: 188.76
   - beat: 32
-    bpm: 216.25
+    bpm: 190.12
   - beat: 64
-    bpm: 218.6
+    bpm: 190.48
   - beat: 96
-    bpm: 217.87
+    bpm: 191.42
   - beat: 128
-    bpm: 219.88
+    bpm: 192.67
   - beat: 160
-    bpm: 220.7
+    bpm: 193.8
   - beat: 192
-    bpm: 220.33
+    bpm: 194.48
   - beat: 224
-    bpm: 222.56
+    bpm: 195.12
   - beat: 256
-    bpm: 222.97
+    bpm: 195.95
   - beat: 288
-    bpm: 223.2
+    bpm: 196.09
   - beat: 320
-    bpm: 223.22
+    bpm: 196.74
   - beat: 352
-    bpm: 225.94
+    bpm: 197.39
   - beat: 384
-    bpm: 224.93
+    bpm: 197.82
   - beat: 416
-    bpm: 225.78
-  - beat: 448
-    bpm: 226.2
-  - beat: 480
-    bpm: 225.61
+    bpm: 197.26
   bpmDisplay: 1
-  displayBpm: 220
-  offsetMs: 195
+  displayBpm: 194
+  offsetMs: 470
   previewStartMs: 100344
   previewLengthMs: 0
   clip: {fileID: 8300000, guid: e7bf09ffedf44d6c8d89877f6bfba858, type: 3}
