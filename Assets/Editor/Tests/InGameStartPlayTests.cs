@@ -15,7 +15,7 @@ using static PlayTestUtil;
 /// InGameStart_Official_BackgroundToneCountIn (공식 채보 Critical Velocity NORMAL 일반 플레이 한 판, 2.0배 약 6초 예상)
 /// - [1 메트로놈 예약] 클릭 4개 예약, DSP 시각 = 곡 시간 변환값, 모두 노래 시작 전, 첫 마디선 = 0박 (옛 CountIn C5)
 /// - [2 배경 · 앨범 · 뱃지] 배경 소스 = 곡 일러스트, Img_Album = 곡 앨범, NORMAL 뱃지 #2F7FC8, RATE 0.00% · SCORE 0 (옛 InGameTone T1)
-/// - [3 배경 · 카드 · BPM · 판정 패널] 덮개 알파 0, MenuBackground 없음, 카드 x1.0 · 100% · 막대 4칸 · 키 이름, BPM 150.07, 배속 2 → 1,
+/// - [3 배경 · 카드 · BPM · 판정 패널] 덮개 알파 0, MenuBackground 없음, 카드 x1.0 · 100% · 막대 4칸 · 키 이름, BPM 150, 배속 2 → 1,
 ///   판정 패널 판정 이름 이미지 · 크기, 점수 글꼴, 개수 TMP (옛 InGameBackground B1)
 /// - [4 와이어프레임] 기어 바탕 98% · 키 칸 알파 1, 판정 글자 이미지(TMP 없음), Txt_Combo 글꼴 · 크기, 카드 한 줄 (옛 InGameBackground B3)
 /// - [5 판정선 · 테두리] JudgeLine 이미지 · 크기 · 그리는 순서 · y 900, 테두리 · 틀 · 마름모 위치 (옛 InGameTone T4. 옛 테스트는 테스트 플레이였지만 기어는 모드와 상관없음)
@@ -216,8 +216,8 @@ public class InGameStartPlayTests
         Assert.AreEqual("100%", card.BrightnessText, S + "카드 밝기");
         Assert.AreEqual(4, card.FilledBarCount, S + "100% → 막대 4칸");
         CollectionAssert.AreEqual(new[] { "1", "2", "PgDn", "PgUp" }, card.KeyTexts, S + "키 이름은 바인딩에서");
-        // 공식 채보는 BPM 구간이 있다 (0박 150.07 → 150박 150.68 → 280박 151.2). 시작 위치(곡 시간 앞부분)는 첫 구간
-        Assert.AreEqual("BPM 150.07", canvas.BpmLine, S + "곡 정보 3줄 = 지금 위치 BPM");
+        // 공식 채보의 BPM 구간은 하나다 (0박 150). 표시는 소수점 아래 0을 빼므로 "150" (SongData.FormatBpm)
+        Assert.AreEqual("BPM 150", canvas.BpmLine, S + "곡 정보 3줄 = 지금 위치 BPM");
 
         // 배속 2 → 1: 카드 값만 바뀐다 (Txt_SpeedChange 없음 확인은 지움: 사용자 결정)
         scene.TestTapSpeedKey(true);

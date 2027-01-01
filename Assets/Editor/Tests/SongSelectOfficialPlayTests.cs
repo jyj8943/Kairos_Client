@@ -298,6 +298,8 @@ public class SongSelectOfficialPlayTests
         SongData song = GameManager.Songs.Find(TestCharts.OfficialSongId);
         FieldInfo displayField = typeof(SongData).GetField("bpmDisplay", Private);
         object savedDisplay = displayField.GetValue(song);
+        ChartData rangeChart = null;
+        List<TimingPointData> savedPoints = null;
         StringBuilder log = new StringBuilder("[SongSelectOfficialPlayTests] 배치\n");
         try
         {
@@ -357,6 +359,10 @@ public class SongSelectOfficialPlayTests
             foreach (Btn_SongItem item in view.SongItems)
                 bpmRows.Add($"| {item.Song.Title} | {item.Song.BpmDisplay} | {item.Song.DisplayBpm} | {BpmDisplayRules.Format(item.Song, null)} |");
             string main = view.BpmText;
+            // 공식 채보는 BPM 구간이 하나(150)라 범위가 안 나온다. 메모리의 채보 구간만 잠깐 두 개로 바꿔 범위 표기를 본다 (파일은 그대로)
+            rangeChart = view.ChosenChart;
+            savedPoints = rangeChart.timingPoints;
+            rangeChart.timingPoints = new List<TimingPointData> { new TimingPointData { beat = 0f, bpm = 148.2f }, new TimingPointData { beat = 16f, bpm = 156f } };
             displayField.SetValue(song, SongBpmDisplay.Range);
             Call(view, "RefreshBpm");
             Canvas.ForceUpdateCanvases();
@@ -365,9 +371,10 @@ public class SongSelectOfficialPlayTests
             Assert.AreEqual(timeY, Center(time).y, 0.01f, S + "범위 표기여도 TIME 위치 고정");
             CheckAll(view, S + "공식 · BPM 범위", log);
             displayField.SetValue(song, savedDisplay);
+            rangeChart.timingPoints = savedPoints;
             Call(view, "RefreshBpm");
             Assert.AreEqual(main, view.BpmText, S + "BPM 방식 되돌림");
-            log.Append($"| 곡 | 방식 | displayBpm | 표기 |\n|---|---|---|---|\n{string.Join("\n", bpmRows)}\n| {song.Title} NORMAL 채보 | Main | {song.DisplayBpm} | {main} |\n| {song.Title} NORMAL 채보 | Range | {song.DisplayBpm} | {range} |\n");
+            log.Append($"| 곡 | 방식 | displayBpm | 표기 |\n|---|---|---|---|\n{string.Join("\n", bpmRows)}\n| {song.Title} NORMAL 채보 | Main | {song.DisplayBpm} | {main} |\n| {song.Title} NORMAL 채보 (구간 148.2 / 156으로 바꿈) | Range | {song.DisplayBpm} | {range} |\n");
 
             // 키 안내에 배속이 없고 1 · 2 배속은 그대로
             List<string> guide = view.KeyGuide.Describe();
@@ -436,6 +443,7 @@ public class SongSelectOfficialPlayTests
         finally
         {
             // SongData는 에셋이라 플레이 모드에서 바꾼 값이 남으므로 꼭 되돌린다
+            if (rangeChart != null) rangeChart.timingPoints = savedPoints;
             displayField.SetValue(song, savedDisplay);
             if (savedRecord != null) byId[TestCharts.OfficialChartId] = savedRecord;
             else byId.Remove(TestCharts.OfficialChartId);

@@ -16,26 +16,14 @@ MonoBehaviour:
   title: Trailblazer
   artist: Kairos
   emotionKeyword: "\uBAA8\uD5D8\uC2EC"
-  bpm: 188.06
+  bpm: 190
   timingPoints:
   - beat: 0
-    bpm: 188.06
-  - beat: 64
-    bpm: 189.32
-  - beat: 128
-    bpm: 189.67
-  - beat: 192
-    bpm: 190.14
-  - beat: 256
-    bpm: 190.55
-  - beat: 320
-    bpm: 191
-  - beat: 384
-    bpm: 189.89
+    bpm: 190
   bpmDisplay: 0
   displayBpm: 190
-  offsetMs: 230
-  previewStartMs: 106552
+  offsetMs: 218
+  previewStartMs: 106323
   previewLengthMs: 0
   clip: {fileID: 8300000, guid: fb73abf981eb4c2a8e3362e6ec36295e, type: 3}
   cover: {fileID: 21300000, guid: 77d539e57b4e4b048475047b62aafba2, type: 3}

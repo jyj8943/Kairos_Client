@@ -173,7 +173,7 @@ public class SongTimingPointsTests
         List<BpmSection> chartSections = BpmSectionRules.FromTimingPoints(chart.timingPoints, 0f, out int chartSkipped);
         Assert.AreEqual(0, songSkipped);
         Assert.AreEqual(0, chartSkipped);
-        Assert.AreEqual(3, songSections.Count);
+        Assert.AreEqual(1, songSections.Count);
         Assert.IsTrue(BpmSectionRules.SameSections(songSections, chartSections),
             $"곡 [{BpmSectionRules.FormatSections(songSections)}] / 채보 [{BpmSectionRules.FormatSections(chartSections)}]");
         for (int i = 0; i < chart.timingPoints.Count; i++)
@@ -184,6 +184,6 @@ public class SongTimingPointsTests
         Assert.AreEqual(SongBpmDisplay.Main, song.BpmDisplay, "기본은 대표");
         Assert.AreEqual("150", BpmDisplayRules.Format(song, chart), "구간 값이 아니라 대표 BPM");
         Assert.AreEqual(song.TimingPoints[0].bpm, song.StartBpm);
-        Assert.AreEqual(169, song.OffsetMs);
+        Assert.AreEqual(174, song.OffsetMs);
     }
 }
