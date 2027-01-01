@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 296daa47ae36d544c9d61aaebd0b739c, type: 3}
+  m_Name: Song_LastCadenza
+  m_EditorClassIdentifier: Assembly-CSharp::SongData
+  songId: last_cadenza
+  title: Last Cadenza
+  artist: Kairos
+  emotionKeyword: "\uBE44\uC7A5\uD568"
+  bpm: 180
+  timingPoints:
+  - beat: 0
+    bpm: 180
+  bpmDisplay: 0
+  displayBpm: 180
+  offsetMs: 499
+  previewStartMs: 115165
+  previewLengthMs: 0
+  clip: {fileID: 8300000, guid: 2b422c5c90b940e8ac63fd3ff0f0e45f, type: 3}
+  cover: {fileID: 0}
+  background: {fileID: 0}
+  bga: {fileID: 0}
+  bgaOffsetMs: 0

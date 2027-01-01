@@ -16,32 +16,14 @@ MonoBehaviour:
   title: Incognito
   artist: Kairos
   emotionKeyword: "\uB9E4\uD639"
-  bpm: 146.77
+  bpm: 148
   timingPoints:
   - beat: 0
-    bpm: 146.77
-  - beat: 32
-    bpm: 147.21
-  - beat: 64
-    bpm: 147.45
-  - beat: 96
-    bpm: 148.19
-  - beat: 128
-    bpm: 147.83
-  - beat: 160
-    bpm: 148.06
-  - beat: 192
-    bpm: 148.91
-  - beat: 224
-    bpm: 148.94
-  - beat: 256
-    bpm: 149.88
-  - beat: 288
-    bpm: 150.38
-  bpmDisplay: 1
-  displayBpm: 145
-  offsetMs: 270
-  previewStartMs: 78328
+    bpm: 148
+  bpmDisplay: 0
+  displayBpm: 148
+  offsetMs: 398
+  previewStartMs: 78236
   previewLengthMs: 0
   clip: {fileID: 8300000, guid: ebd619f476ca49ac8750a5ab76eb07ab, type: 3}
   cover: {fileID: 21300000, guid: 1aa914e75f9e4254a24508c2d00f2af1, type: 3}

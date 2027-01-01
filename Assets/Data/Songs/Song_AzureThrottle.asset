@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 296daa47ae36d544c9d61aaebd0b739c, type: 3}
+  m_Name: Song_AzureThrottle
+  m_EditorClassIdentifier: Assembly-CSharp::SongData
+  songId: azure_throttle
+  title: Azure Throttle
+  artist: Kairos
+  emotionKeyword: "\uB4E4\uB738"
+  bpm: 184
+  timingPoints:
+  - beat: 0
+    bpm: 184
+  bpmDisplay: 0
+  displayBpm: 184
+  offsetMs: 352
+  previewStartMs: 102091
+  previewLengthMs: 0
+  clip: {fileID: 8300000, guid: d963309f54754079975831bc8d92d5e7, type: 3}
+  cover: {fileID: 0}
+  background: {fileID: 0}
+  bga: {fileID: 0}
+  bgaOffsetMs: 0
