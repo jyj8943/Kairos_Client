@@ -26,7 +26,7 @@ MonoBehaviour:
   previewStartMs: 66563
   previewLengthMs: 0
   clip: {fileID: 8300000, guid: d563832a4cf944448ca6a11dbef6f58e, type: 3}
-  cover: {fileID: 0}
-  background: {fileID: 0}
+  cover: {fileID: 21300000, guid: b8e6daad29e240ada97f57ff510c16a8, type: 3}
+  background: {fileID: 21300000, guid: d2fa4e87865041909ac3c119ac671a93, type: 3}
   bga: {fileID: 0}
   bgaOffsetMs: 0
